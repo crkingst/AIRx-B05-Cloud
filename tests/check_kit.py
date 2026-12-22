@@ -4,7 +4,7 @@ import sys, types, runpy, tempfile, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from prepare_source import patch_version
+from prepare_source import patch_version, enable_unknown_sources
 count=0
 def check(condition, msg):
     global count
@@ -19,6 +19,17 @@ with tempfile.TemporaryDirectory() as td:
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
     check('VERSION_CODE 21.3.0' in first,'upstream version preserved for add-on compatibility')
+with tempfile.TemporaryDirectory() as td:
+    settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
+    settings_file=settings_dir/'settings.xml'
+    settings_file.write_text('<settings><section><setting id="addons.unknownsources" type="boolean"><level>0</level><default>false</default><control type="toggle" /></setting></section></settings>')
+    enable_unknown_sources(Path(td))
+    parsed=ET.parse(settings_file).getroot()
+    setting=parsed.find(".//setting[@id='addons.unknownsources']")
+    check(setting.findtext('default')=='true','native unknown add-on sources default to enabled')
+    before=settings_file.read_text()
+    enable_unknown_sources(Path(td))
+    check(settings_file.read_text()==before,'unknown-source default patch is repeatable')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
 check(len(buttons)==5 and len(ids)==5,'four main controls and Settings, no duplicate IDs')
