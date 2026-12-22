@@ -9,7 +9,7 @@ A successful run uploads an ARM64 APK, signature/package inspection output, SHA-
 
 ## Device acceptance
 1. Check your phone supports arm64-v8a. Install the B05 test APK only after successful cloud verification. Launch AIRx, not Kodi.
-2. Copy the included runtime probe ZIP into the phone's Downloads folder. AIRx > My Add-ons > Install from zip file. Enable unknown sources only after reviewing the warning and trusting the package. Watch Sources > AIRx Runtime Probe > Play AIRx offline test pattern. Expect a short local video with tone, proving listing, resolution and native playback.
+2. Copy the included runtime probe ZIP into the phone's Downloads folder. AIRx > My Add-ons > Install from zip file. AIRx sets Kodi's native `addons.unknownsources` setting ON by default so third-party add-on ZIPs can be installed without first finding that toggle. This is an in-app Kodi add-on setting, not Android's separate permission to install the AIRx APK. Only install ZIPs from sources you trust; unknown add-ons can execute code. Watch Sources > AIRx Runtime Probe > Play AIRx offline test pattern. Expect a short local video with tone, proving listing, resolution and native playback.
 3. Install the included upstream tutorial example ZIP (GPL-3.0) the same way. Watch Sources > Example Kodi Video Plugin. Expect 3 categories and 9 entries. Actual remote playback remains subject to network availability and authorization. No commercial feeds are bundled.
 4. Add a trusted source URL in Add Source, then install its repository ZIP and add-on in My Add-ons. Use only sources you have permission to access and code you trust. Not all repositories, binaries or external services are compatible.
 
