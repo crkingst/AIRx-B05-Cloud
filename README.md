@@ -2,6 +2,9 @@
 
 This public repository is a recipe for an independent, ARM64 Android test APK built from pinned Kodi 21.3 Omega source (a3a448d26b8d560a65655dab2cd122994dc4e146). It is not a finished APK or a claim of full add-on compatibility. The internal native library name remains Kodi for compatibility; the launcher label, package ID (`com.airx.firetv.b05`) and home screen are independent. No other Kodi application is needed if the APK successfully builds and runs. No separate player handoff. VLC, automatic cross-provider catalog aggregation, and binary PVR/inputstream build/testing are not included.
 
+## AIRx navigation and catalog scope
+The AIRx home screen's **Browse Everything** entry opens Kodi's native video add-on source hub, which gathers installed/enabled video add-ons from the repositories you have installed. It is a single place to enter those add-ons, but each add-on still presents its own catalog. A true cross-add-on title index and one search across arbitrary add-ons are not part of this first native build; they require provider-specific adapters and later device testing. **My Library** remains the combined Kodi library view for items actually added to the local library.
+
 ## Start the free cloud job
 Create a new public repository from this directory, with all files including `.github/workflows/build-airx.yml`. Read the Android SDK terms before dispatching. In Actions choose AIRx B05 Native Android > Run workflow. Only public repositories are accepted by the workflow. The hosted standard Ubuntu x64 runner may run out of disk or exceed its job time limit; there is no paid fallback. No secret or signing key is uploaded. Each new run uses a disposable debug signing key; future builds may require uninstalling this test package (which deletes its local settings) before installing a different signature. Never uninstall earlier AIRx packages.
 
