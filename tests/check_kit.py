@@ -36,6 +36,7 @@ check(len(buttons)==5 and len(ids)==5,'four main controls and Settings, no dupli
 check(any(b.findtext('label')=='BROWSE EVERYTHING' and b.findtext('onclick')=='ActivateWindow(videos,addons://sources/video/,return)' for b in buttons),'Browse Everything opens Kodi native video add-on source hub')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
+check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
 check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,root)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')
 probe=ROOT/'tests/plugin.video.airxruntimeprobe'; manifest=ET.parse(probe/'addon.xml').getroot()
 check(manifest.attrib['id']=='plugin.video.airxruntimeprobe','real Kodi plugin manifest schema')
