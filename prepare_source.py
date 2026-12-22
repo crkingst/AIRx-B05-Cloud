@@ -37,7 +37,7 @@ def enable_unknown_sources(src):
     if len(defaults)!=1: raise ValueError('Expected one default value for addons.unknownsources')
     current=(defaults[0].text or '').strip().lower()
     if current=='false':
-        pattern=re.compile(r'(<setting\\s+id="addons\\.unknownsources"[^>]*>.*?<default>)\\s*false(\\s*</default>.*?</setting>)',re.S)
+        pattern=re.compile(r'(<setting\s+id="addons\.unknownsources"[^>]*>.*?<default>)\s*false(\s*</default>.*?</setting>)',re.S)
         updated,count=pattern.subn(lambda m:m.group(1)+'true'+m.group(2),original,count=1)
         if count!=1: raise ValueError('Could not safely change addons.unknownsources default')
         ET.fromstring(updated)
