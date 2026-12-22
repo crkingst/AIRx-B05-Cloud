@@ -1,6 +1,9 @@
 name: AIRx B05 Native Android
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 permissions:
   contents: read
 concurrency:
