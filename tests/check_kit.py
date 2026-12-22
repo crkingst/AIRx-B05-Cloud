@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Offline structural and callback tests. Stub modules are NOT the native runtime."""
+import sys, types, runpy, tempfile, zipfile, xml.etree.ElementTree as ET
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from prepare_source import patch_version
+count=0
+def check(condition, msg):
+    global count
+    assert condition,msg
+    count+=1; print('PASS:',msg)
+with tempfile.TemporaryDirectory() as td:
+    p=Path(td)/'version.txt'
+    p.write_text('APP_NAME Kodi\nCOMPANY_NAME XBMC Foundation\nDEV_NAME Team Kodi\nAPP_PACKAGE org.xbmc.kodi\nPACKAGE_IDENTITY XBMCFoundation.Kodi\nPACKAGE_DESCRIPTION Kodi media center\nVERSION_MAJOR 21\nVERSION_MINOR 3\nVERSION_CODE 21.3.0\nADDON_API 21.3.0\nADDON_REPOS repository.xbmc.org|https://mirrors.kodi.tv\n')
+    patch_version(p); first=p.read_text(); patch_version(p)
+    check(first==p.read_text(),'identity patch is repeatable')
+    check('APP_PACKAGE com.airx.firetv.b05' in first,'isolated application ID')
+    check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
+    check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
+    check('VERSION_CODE 21.3.0' in first,'upstream version preserved for add-on compatibility')
+root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
+ids={b.attrib['id'] for b in buttons}
+check(len(buttons)==5 and len(ids)==5,'four main controls and Settings, no duplicate IDs')
+check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
+check(root.findtext('defaultcontrol') in ids,'initial focus exists')
+check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,root)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')
+probe=ROOT/'tests/plugin.video.airxruntimeprobe'; manifest=ET.parse(probe/'addon.xml').getroot()
+check(manifest.attrib['id']=='plugin.video.airxruntimeprobe','real Kodi plugin manifest schema')
+check(manifest.find('requires/import').attrib['addon']=='xbmc.python','Kodi Python API dependency declared')
+check(manifest.find('extension').attrib['library']=='main.py','Python entry point declared')
+with zipfile.ZipFile(ROOT/'tests/plugin.video.airxruntimeprobe-1.0.0.zip') as z:
+    check(z.testzip() is None,'probe ZIP integrity')
+    check('plugin.video.airxruntimeprobe/test.mp4' in z.namelist(),'offline media included in test ZIP')
+# Execute our probe with explicit desktop API doubles; this proves callbacks only.
+log=[]; listing=[]; resolved=[]; done=[]
+class Item:
+    def __init__(self,label='',path='',**kw): self.label=label; self.path=path; self.props={}
+    def getVideoInfoTag(self): return self
+    def setTitle(self,v): self.title=v
+    def setMediaType(self,v): self.type=v
+    def setProperty(self,k,v): self.props[k]=v
+class Addon:
+    def getAddonInfo(self,k): return str(probe)
+def mod(name,**kw):
+    m=types.ModuleType(name); m.__dict__.update(kw); sys.modules[name]=m
+mod('xbmc',LOGINFO=1,log=lambda msg,level:log.append(msg))
+mod('xbmcaddon',Addon=Addon); mod('xbmcgui',ListItem=Item)
+mod('xbmcvfs',translatePath=lambda x:x,exists=lambda x:Path(x).exists())
+mod('xbmcplugin',setContent=lambda *a:None,addDirectoryItem=lambda *a:listing.append(a),endOfDirectory=lambda *a,**k:done.append((a,k)),setResolvedUrl=lambda *a:resolved.append(a))
+sys.argv=['plugin://plugin.video.airxruntimeprobe/','7','']; runpy.run_path(str(probe/'main.py'),run_name='__main__')
+check(len(listing)==1 and listing[0][1].endswith('?play=1'),'simulated Kodi callback returns one playable entry')
+check(listing[0][2].props['IsPlayable']=='true' and listing[0][3] is False,'playable item metadata is set')
+check(len(done)==1 and done[0][1]['succeeded'],'simulated directory completion succeeds')
+sys.argv[2]='?play=1';runpy.run_path(str(probe/'main.py'),run_name='__main__')
+check(len(resolved)==1 and resolved[0][1] and Path(resolved[0][2].path).is_file(),'simulated resolution points to real local media')
+check(log==['AIRX_B05_PROBE_LISTING_OK','AIRX_B05_PROBE_RESOLVED_OK'],'both probe markers emitted')
+print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')

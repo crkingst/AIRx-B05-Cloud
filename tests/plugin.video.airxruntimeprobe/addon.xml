@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="plugin.video.airxruntimeprobe" name="AIRx Runtime Probe" version="1.0.0" provider-name="AIRx development">
+  <requires><import addon="xbmc.python" version="3.0.1"/></requires>
+  <extension point="xbmc.python.pluginsource" library="main.py"><provides>video</provides></extension>
+  <extension point="xbmc.addon.metadata"><summary lang="en_GB">Offline native runtime acceptance test</summary><description lang="en_GB">Tests Python callbacks and local playback. Contains a generated test pattern; no online content.</description><license>MIT</license><platform>all</platform></extension>
+</addon>

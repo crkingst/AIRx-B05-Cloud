@@ -1,0 +1,39 @@
+name: AIRx B05 Native Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: airx-b05-native
+  cancel-in-progress: false
+jobs:
+  build:
+    # Public repository + standard free runner only. No paid runner fallback.
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native engine and verify APK
+        shell: bash
+        run: bash build_cloud.sh
+      - name: Upload verified APK and test add-ons
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B05-Android-ARM64
+          path: |
+            dist/*.apk
+            dist/*.zip
+            dist/*.txt
+            dist/*.patch
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload build diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B05-Build-Log
+          path: dist/build.log
+          if-no-files-found: warn
+          retention-days: 3
