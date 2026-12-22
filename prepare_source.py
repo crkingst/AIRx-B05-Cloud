@@ -25,11 +25,34 @@ def replace_art(path, art):
         bg=Image.new('RGBA',size,(7,20,35,255)); bg.alpha_composite(new,((size[0]-new.width)//2,(size[1]-new.height)//2))
         bg.save(path)
 
+def enable_unknown_sources(src):
+    """Default Kodi's native third-party add-on source switch to ON in AIRx."""
+    path=src/'system/settings/settings.xml'
+    if not path.is_file(): raise FileNotFoundError(path)
+    original=path.read_text(encoding='utf-8')
+    root=ET.fromstring(original)
+    matches=root.findall(".//setting[@id='addons.unknownsources']")
+    if len(matches)!=1: raise ValueError(f'Expected one addons.unknownsources setting, found {len(matches)}')
+    defaults=matches[0].findall('default')
+    if len(defaults)!=1: raise ValueError('Expected one default value for addons.unknownsources')
+    current=(defaults[0].text or '').strip().lower()
+    if current=='false':
+        pattern=re.compile(r'(<setting\\s+id="addons\\.unknownsources"[^>]*>.*?<default>)\\s*false(\\s*</default>.*?</setting>)',re.S)
+        updated,count=pattern.subn(lambda m:m.group(1)+'true'+m.group(2),original,count=1)
+        if count!=1: raise ValueError('Could not safely change addons.unknownsources default')
+        ET.fromstring(updated)
+        path.write_text(updated,encoding='utf-8')
+    elif current!='true':
+        raise ValueError(f'Unexpected addons.unknownsources default: {current!r}')
+    print('Kodi native unknown add-on sources default to ON; update policy remains unchanged.')
+
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
         if not p.is_file(): raise FileNotFoundError(p)
     patch_version(version)
+    enable_unknown_sources(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
     if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx'), encoding='utf-8')
