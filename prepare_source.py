@@ -51,7 +51,7 @@ def install_elite_addon(src):
     addon='plugin.video.airxelite'
     dest=src/'addons'/addon
     dest.mkdir(parents=True,exist_ok=True)
-    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py']:
+    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py']:
         shutil.copyfile(HERE/'b07'/name,dest/name)
     manifest=src/'system/addon-manifest.xml'
     original=manifest.read_text(encoding='utf-8')
