@@ -43,6 +43,8 @@ def category_for(row):
     combined = section + " " + genre + " " + title
     if kind in ("episode", "tvshow", "season") or row.get("tvshowtitle") or row.get("showtitle"):
         return "TV Series"
+    if any(x in section for x in ("tv series", "tv shows", "television series", "series", "shows")):
+        return "TV Series"
     if kind == "movie" or any(x in combined for x in ("movie", "movies", "film", "cinema")):
         return "Movies"
     if any(x in combined for x in ("documentary", "documentaries", "nature", "history")):
