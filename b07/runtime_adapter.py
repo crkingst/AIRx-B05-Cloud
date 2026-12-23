@@ -1,36 +1,120 @@
-"""Kodi JSON-RPC adapter for explicitly installed/enabled trusted video add-ons."""
+"""Kodi runtime discovery, media source listing and bounded add-on indexing."""
 import json
 from smartlibrary import source_allowed
-ADDON_ID="plugin.video.airxelite"
-MAX_PROVIDERS=20
-MAX_ROWS=500
-PROPERTIES=["title","year","genre","showtitle","season","episode","uniqueid","imdbnumber","thumbnail","tvshowtitle"]
-def rpc(execute,method,params):
-    reply=json.loads(execute(json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params})))
-    if not isinstance(reply,dict) or "error" in reply or not isinstance(reply.get("result"),dict): raise RuntimeError("Kodi listing unavailable")
+
+ADDON_ID = "plugin.video.airxelite"
+MAX_PROVIDERS = 20
+MAX_ROWS = 500
+MAX_INDEX_ITEMS = 2500
+MAX_INDEX_DIRS = 80
+MAX_INDEX_DEPTH = 4
+PROPERTIES = ["title", "year", "genre", "showtitle", "season", "episode",
+              "uniqueid", "imdbnumber", "thumbnail", "tvshowtitle"]
+
+def rpc(execute, method, params):
+    reply = json.loads(execute(json.dumps({"jsonrpc": "2.0", "id": 1,
+                                           "method": method, "params": params})))
+    if not isinstance(reply, dict) or "error" in reply or not isinstance(reply.get("result"), dict):
+        detail = reply.get("error", {}).get("message", "Kodi returned an invalid response") if isinstance(reply, dict) else "Kodi returned an invalid response"
+        raise RuntimeError(str(detail))
     return reply["result"]
+
+def addons(execute, addon_type="xbmc.python.pluginsource", content="video"):
+    result = rpc(execute, "Addons.GetAddons", {
+        "type": addon_type, "content": content, "enabled": "all",
+        "installed": True,
+        "properties": ["name", "version", "summary", "description", "enabled",
+                       "installed", "broken", "path"],
+        "limits": {"start": 0, "end": 500}
+    })
+    values = result.get("addons", [])
+    return [a for a in values if isinstance(a, dict) and a.get("addonid") != ADDON_ID]
+
 def providers(execute):
-    result=rpc(execute,"Addons.GetAddons",{"content":"video","enabled":True,"installed":True,"properties":["name","enabled","installed","broken"]})
-    out={}
-    for a in result.get("addons",[]):
-        if not isinstance(a,dict): continue
-        ident=a.get("addonid")
-        if not isinstance(ident,str) or ident==ADDON_ID or a.get("enabled") is not True or a.get("installed") is not True or a.get("broken") or not source_allowed(ident,"plugin://"+ident+"/"): continue
-        out[ident]=str(a.get("name") or ident)
-    return dict(sorted(out.items(),key=lambda x:x[1].casefold()))
-def listing(execute,provider,path):
-    if not source_allowed(provider,path): raise ValueError("Cross-provider route blocked")
-    result=rpc(execute,"Files.GetDirectory",{"directory":path,"media":"video","properties":PROPERTIES,"limits":{"start":0,"end":MAX_ROWS}})
-    rows=result.get("files",[])
-    if not isinstance(rows,list): raise RuntimeError("Unexpected Kodi listing")
-    return [r for r in rows[:MAX_ROWS] if isinstance(r,dict) and r.get("filetype") in ("file","directory") and source_allowed(provider,r.get("file"))]
-def selected_rows(execute,provider,choose_folder,cancelled=lambda:False):
-    if cancelled(): return None
-    root=listing(execute,provider,"plugin://"+provider+"/"); folders=[r for r in root if r.get("filetype")=="directory"]
-    if folders:
-        choice=choose_folder(folders)
-        if choice is None or cancelled(): return None
-        if choice>=0:
-            if choice>=len(folders): raise ValueError("Invalid folder selection")
-            return [r for r in listing(execute,provider,folders[choice]["file"]) if r["filetype"]=="file"]
-    return [r for r in root if r["filetype"]=="file"]
+    out = {}
+    for addon in addons(execute):
+        ident = addon.get("addonid")
+        if not isinstance(ident, str) or addon.get("enabled") is not True or addon.get("installed") is not True or addon.get("broken"):
+            continue
+        out[ident] = str(addon.get("name") or ident)
+    return dict(sorted(out.items(), key=lambda x: x[1].casefold()))
+
+def repositories(execute):
+    result = rpc(execute, "Addons.GetAddons", {
+        "type": "xbmc.addon.repository", "content": "unknown", "enabled": "all",
+        "installed": True,
+        "properties": ["name", "version", "summary", "description", "enabled",
+                       "installed", "broken", "path"],
+        "limits": {"start": 0, "end": 300}
+    })
+    values = result.get("addons", [])
+    return sorted([a for a in values if isinstance(a, dict)],
+                  key=lambda a: str(a.get("name") or a.get("addonid") or "").casefold())
+
+def media_sources(execute, media="video"):
+    result = rpc(execute, "Files.GetSources", {"media": media})
+    values = result.get("sources", result.get("shares", []))
+    return [s for s in values if isinstance(s, dict)]
+
+def set_enabled(execute, addon_id, enabled):
+    if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 200:
+        raise ValueError("Invalid add-on ID")
+    return rpc(execute, "Addons.SetAddonEnabled",
+               {"addonid": addon_id, "enabled": bool(enabled)})
+
+def listing(execute, provider, path):
+    if not source_allowed(provider, path, "directory"):
+        raise ValueError("Directory is outside the selected add-on")
+    result = rpc(execute, "Files.GetDirectory", {
+        "directory": path, "media": "video", "properties": PROPERTIES,
+        "limits": {"start": 0, "end": MAX_ROWS}
+    })
+    rows = result.get("files", [])
+    if not isinstance(rows, list):
+        raise RuntimeError("Unexpected Kodi listing")
+    valid = []
+    for row in rows[:MAX_ROWS]:
+        if not isinstance(row, dict):
+            continue
+        kind = row.get("filetype")
+        target = row.get("file")
+        if kind == "directory" and source_allowed(provider, target, "directory"):
+            valid.append(row)
+        elif kind == "file" and source_allowed(provider, target, "file"):
+            valid.append(row)
+    return valid
+
+def index_provider(execute, provider, cancelled=lambda: False):
+    """Bounded recursive scan. Keeps direct HTTP(S) stream targets and plugin routes."""
+    root = "plugin://" + provider + "/"
+    pending = [(root, 0, [])]
+    visited = set()
+    indexed = []
+    directory_count = 0
+    while pending and directory_count < MAX_INDEX_DIRS and len(indexed) < MAX_INDEX_ITEMS:
+        if cancelled():
+            return None
+        path, depth, sections = pending.pop(0)
+        if path in visited:
+            continue
+        visited.add(path)
+        directory_count += 1
+        rows = listing(execute, provider, path)
+        for row in rows:
+            if cancelled():
+                return None
+            kind = row.get("filetype")
+            if kind == "directory":
+                if depth < MAX_INDEX_DEPTH and len(pending) + directory_count < MAX_INDEX_DIRS:
+                    label = str(row.get("label") or row.get("title") or "More")
+                    pending.append((row["file"], depth + 1, sections + [label]))
+            elif kind == "file":
+                item = dict(row)
+                item["provider"] = provider
+                item["section"] = " / ".join(sections)
+                if not item.get("title"):
+                    item["title"] = item.get("label") or item.get("file", "")
+                indexed.append(item)
+                if len(indexed) >= MAX_INDEX_ITEMS:
+                    break
+    return indexed
