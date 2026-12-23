@@ -14,7 +14,7 @@ PROPERTIES = ["title", "year", "genre", "showtitle", "season", "episode",
 def rpc(execute, method, params):
     reply = json.loads(execute(json.dumps({"jsonrpc": "2.0", "id": 1,
                                            "method": method, "params": params})))
-    if not isinstance(reply, dict) or "error" in reply or not isinstance(reply.get("result"), dict):
+    if not isinstance(reply, dict) or "error" in reply or "result" not in reply:
         detail = reply.get("error", {}).get("message", "Kodi returned an invalid response") if isinstance(reply, dict) else "Kodi returned an invalid response"
         raise RuntimeError(str(detail))
     return reply["result"]
