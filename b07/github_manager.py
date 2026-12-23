@@ -116,9 +116,12 @@ def _manifest(raw, path):
     parent = path.rsplit("/", 1)[0] if "/" in path else ""
     if parent and parent.split("/")[-1] != addon_id:
         return None
+    version = root.attrib.get("version", "unknown")
+    if not re.fullmatch(r"[A-Za-z0-9._+-]{1,40}", version):
+        return None
     return {"addon_id": addon_id,
-            "version": root.attrib.get("version", "unknown"),
-            "name": root.attrib.get("name", addon_id),
+            "version": version,
+            "name": str(root.attrib.get("name") or addon_id)[:120],
             "description": (root.findtext("extension/description") or root.findtext("extension/summary") or "")[:240],
             "addon_path": parent,
             "manifest_path": path}
