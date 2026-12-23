@@ -16,7 +16,7 @@ import xbmcplugin
 import xbmcvfs
 
 from smartlibrary import merge, search, group_id, source_allowed
-from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, providers,
+from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
                              index_provider)
 from github_manager import (GitHubError, search_repositories,
@@ -79,6 +79,7 @@ def root():
     folder("⌕  FIND REPOSITORIES ON GITHUB", "github_search")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
+    folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
     folder("⌘  MEDIA SOURCES", "manage_sources")
     folder("＋  ADD MEDIA / NETWORK SOURCE", "add_source")
     folder("＋  INSTALL REPOSITORY ZIP FROM URL", "repo_url")
@@ -98,10 +99,11 @@ def setup():
                "Install repository ZIP from this device",
                "Manage installed repositories",
                "Manage installed video add-ons",
+               "Install video add-ons from repositories",
                "Manage media/network sources",
                "Refresh all entertainment feeds"]
     actions = ["github_search", "repo_url", "repo_local", "manage_repositories",
-               "manage_addons", "manage_sources", "refresh"]
+               "manage_addons", "available_addons", "manage_sources", "refresh"]
     selected = D.select("AIRx — Get Watching", choices)
     if selected >= 0:
         dispatch(actions[selected])
@@ -281,22 +283,59 @@ def manage_repositories():
         return
     item = installed[selected]
     addon_id = item.get("addonid", "")
-    actions = ["Enable repository" if not item.get("enabled") else "Disable repository",
+    actions = ["Browse this repository's add-ons",
+               "Enable repository" if not item.get("enabled") else "Disable repository",
                "Open Kodi add-on manager (update / uninstall)",
                "Refresh repository feeds now"]
     action = D.select(str(item.get("name") or addon_id), actions)
     if action == 0:
+        xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://" + addon_id + "/)")
+    elif action == 1:
         try:
             set_enabled(EXEC, addon_id, not bool(item.get("enabled")))
             xbmc.executebuiltin("UpdateAddonRepos")
             notify("Repository state updated")
         except Exception as exc:
-            D.ok("AIRx", "Kodi could not change this repository.\n" + str(exc)[:200])
-    elif action == 1:
-        xbmc.executebuiltin("ActivateWindow(addonbrowser)")
+            D.ok("AIRx", "Kodi could not change this repository.\\n" + str(exc)[:200])
     elif action == 2:
+        xbmc.executebuiltin("ActivateWindow(addonbrowser)")
+    elif action == 3:
         xbmc.executebuiltin("UpdateAddonRepos")
         notify("Repository refresh requested")
+
+def available_addons():
+    try:
+        available = available_video_addons(EXEC)
+    except Exception as exc:
+        D.ok("AIRx", "Could not read available repository add-ons. Try Refresh Repository Feeds first.\\n" + str(exc)[:200])
+        return
+    if not available:
+        if D.yesno("No available video add-ons listed",
+                   "Refresh the installed repository catalogs now? When Kodi finishes, open Available Video Add-ons again."):
+            xbmc.executebuiltin("UpdateAddonRepos")
+        return
+    options = []
+    for item in available:
+        summary = str(item.get("summary") or item.get("description") or "")[:75]
+        options.append(str(item.get("name") or item.get("addonid")) +
+                       "  •  v" + str(item.get("version") or "?") +
+                       (("  —  " + summary) if summary else ""))
+    selected = D.select("Available video add-ons", options)
+    if selected < 0:
+        return
+    item = available[selected]
+    addon_id = str(item.get("addonid") or "")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", addon_id):
+        D.ok("AIRx", "Kodi returned an invalid add-on ID.")
+        return
+    name = str(item.get("name") or addon_id)
+    version = str(item.get("version") or "unknown")
+    if not D.yesno("Install video add-on?",
+                   name + "\\n" + addon_id + "  •  v" + version +
+                   "\\n\\nThis installs third-party code from an enabled repository. Continue only if you trust that repository and add-on publisher."):
+        return
+    xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
+    D.ok("AIRx", "Kodi has started the add-on installation. After it finishes, choose Refresh All Entertainment Feeds.")
 
 def manage_addons():
     try:
@@ -434,6 +473,8 @@ def dispatch(action):
         manage_repositories()
     elif action == "manage_addons":
         manage_addons()
+    elif action == "available_addons":
+        available_addons()
     elif action == "manage_sources":
         manage_sources()
     elif action == "add_source":
