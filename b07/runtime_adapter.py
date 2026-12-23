@@ -39,6 +39,19 @@ def providers(execute):
         out[ident] = str(addon.get("name") or ident)
     return dict(sorted(out.items(), key=lambda x: x[1].casefold()))
 
+def available_video_addons(execute):
+    """List repository-indexed video add-ons that are not installed yet."""
+    result = rpc(execute, "Addons.GetAddons", {
+        "type": "xbmc.python.pluginsource", "content": "video", "enabled": "all",
+        "installed": False,
+        "properties": ["name", "version", "summary", "description", "enabled",
+                       "installed", "broken", "path"],
+        "limits": {"start": 0, "end": 500}
+    })
+    values = result.get("addons", [])
+    return sorted([a for a in values if isinstance(a, dict)],
+                  key=lambda a: str(a.get("name") or a.get("addonid") or "").casefold())
+
 def repositories(execute):
     result = rpc(execute, "Addons.GetAddons", {
         "type": "xbmc.addon.repository", "content": "unknown", "enabled": "all",
