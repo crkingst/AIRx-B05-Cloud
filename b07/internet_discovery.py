@@ -400,8 +400,7 @@ def feed_id(url):
 def _m3u_rows(text):
     rows = []
     title = ""
-    group = ""
-    kind = "unknown"
+    attrs = {}
     for raw in text.splitlines()[:MAX_PLAYLIST_ROWS * 3]:
         line = raw.strip().lstrip("\ufeff")
         if not line:
@@ -409,23 +408,33 @@ def _m3u_rows(text):
         if line.upper().startswith("#EXTINF:"):
             meta, sep, label = line.partition(",")
             title = label.strip() if sep else ""
-            match = re.search(r'group-title="([^"]*)"', meta, re.I)
-            group = match.group(1).strip() if match else ""
-            kind = "audio" if any(x in group.lower() for x in ("radio", "music", "audio")) else "unknown"
+            attrs = {key.casefold(): value.strip() for key, value in
+                     re.findall(r"""([\w-]+)\s*=\s*["']([^"']*)["']""", meta)}
+        elif line.upper().startswith("#EXTGRP:"):
+            attrs["group-title"] = line.split(":", 1)[1].strip()
         elif line.startswith("#"):
             continue
         elif line.lower().startswith(("https://", "http://")):
             parsed = urlsplit(line)
             if parsed.username or parsed.password or not parsed.hostname:
-                title = ""
+                title, attrs = "", {}
                 continue
-            name = title or parsed.path.rsplit("/", 1)[-1] or parsed.hostname
-            rows.append({
-                "filetype": "file", "file": line, "title": name[:180],
-                "label": name[:180], "genre": group, "section": group or "Live TV",
-                "type": kind,
-            })
-            title, group, kind = "", "", "unknown"
+            group = attrs.get("group-title", "")
+            stream_type = (attrs.get("tvg-type") or attrs.get("type") or "").casefold()
+            is_audio = stream_type in ("audio", "radio", "podcast") or any(
+                token in group.casefold() for token in ("radio", "podcast", "audio", "talk radio"))
+            if not is_audio:
+                name = title or attrs.get("tvg-name") or parsed.path.rsplit("/", 1)[-1] or parsed.hostname
+                rows.append({
+                    "filetype": "file", "file": line, "title": name[:180],
+                    "label": name[:180], "genre": group[:100], "section": "Live TV",
+                    "type": "live_tv", "media_class": "live_tv", "is_live": True,
+                    "tvg_id": attrs.get("tvg-id", "")[:180],
+                    "tvg_name": attrs.get("tvg-name", "")[:180],
+                    "country": attrs.get("tvg-country", attrs.get("country", ""))[:80],
+                    "thumbnail": attrs.get("tvg-logo", "")[:1024],
+                })
+            title, attrs = "", {}
             if len(rows) >= MAX_PLAYLIST_ROWS:
                 break
     return rows
@@ -502,25 +511,22 @@ def parse_media_feed(raw, url, content_type=""):
             with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
                 raw = stream.read(MAX_INDEX + 1)
             if len(raw) > MAX_INDEX:
-                raise DiscoveryError("The decompressed feed exceeds AIRx limits.")
+                raise DiscoveryError("The decompressed playlist exceeds AIRx limits.")
         except OSError as exc:
-            raise DiscoveryError("The compressed media feed could not be read.") from exc
+            raise DiscoveryError("The compressed playlist could not be read.") from exc
     text = raw.decode("utf-8-sig", "replace")
     path = urlsplit(url).path.lower()
     if "#EXT-X-" in text and text.lstrip().upper().startswith("#EXTM3U"):
-        rows = [{"filetype": "file", "file": url, "title": urlsplit(url).hostname or "Live stream", "section": "Live TV"}]
+        rows = [{
+            "filetype": "file", "file": url, "title": urlsplit(url).hostname or "Live stream",
+            "section": "Live TV", "type": "live_tv", "media_class": "live_tv", "is_live": True,
+        }]
     elif text.lstrip().upper().startswith("#EXTM3U") or path.endswith((".m3u", ".m3u8")):
         rows = _m3u_rows(text)
-    elif path.endswith(".pls") or text.lstrip().lower().startswith("[playlist]"):
-        rows = _pls_rows(text)
-    elif path.endswith(".xspf") or "xspf" in content_type.lower():
-        rows = _xspf_rows(raw)
-    elif path.endswith((".rss", ".xml", ".atom")) or "xml" in content_type.lower() or text.lstrip().startswith("<"):
-        rows = _rss_rows(raw)
     else:
-        raise DiscoveryError("Unsupported feed. AIRx accepts M3U, M3U8, PLS, XSPF, RSS and Atom feeds.")
+        raise DiscoveryError("AIRx accepts M3U/M3U8 video playlists. Radio and podcasts belong in RADIOx.")
     if not rows:
-        raise DiscoveryError("The feed opened, but AIRx found no playable HTTP/HTTPS entries.")
+        raise DiscoveryError("No video channels were found. Audio and podcast feeds belong in RADIOx.")
     return rows
 
 

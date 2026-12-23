@@ -1,5 +1,5 @@
 import unittest
-from smartlibrary import merge,rank,search,source_allowed,category_for
+from smartlibrary import merge,rank,search,source_allowed,category_for,CATEGORIES
 def row(provider,title="Example",year=2024,kind="movie",path="item",genre=""):
     return {"filetype":"file","file":"plugin://"+provider+"/"+path,"title":title,"year":year,"type":kind,"genre":genre}
 class CatalogTests(unittest.TestCase):
@@ -35,6 +35,26 @@ class CatalogTests(unittest.TestCase):
     def test_section_categorization(self):
         self.assertEqual(category_for({"title":"Episode 1","section":"TV Series / Drama"}),"TV Series")
         self.assertEqual(category_for({"title":"Channel One","section":"Live TV"}),"Live TV")
+    def test_live_tv_channels_merge_across_playlist_sources_by_tvg_id(self):
+        a={"filetype":"file","file":"https://a.example/live.m3u8","title":"News 24","type":"live_tv","media_class":"live_tv","tvg_id":"news.us","country":"US","genre":"News"}
+        b=dict(a,file="https://b.example/live.m3u8")
+        out=merge({"playlist.a":[a],"playlist.b":[b]},{"playlist.a","playlist.b"})
+        self.assertEqual(len(out),1)
+        self.assertEqual(out[0]["category"],"Live TV")
+        self.assertEqual(len(out[0]["sources"]),2)
+    def test_live_tv_fallback_deduplicates_by_title_and_country(self):
+        a={"filetype":"file","file":"https://a.example/live.m3u8","title":"Channel One","type":"live_tv","country":"US"}
+        b=dict(a,file="https://b.example/live.m3u8")
+        out=merge({"playlist.a":[a],"playlist.b":[b]},{"playlist.a","playlist.b"})
+        self.assertEqual(len(out),1)
+        self.assertEqual(len(out[0]["sources"]),2)
+    def test_audio_is_not_in_airx_video_catalog(self):
+        audio={"filetype":"file","file":"https://radio.example/live.mp3","title":"Radio One","type":"audio","section":"Radio"}
+        self.assertEqual(merge({"playlist.a":[audio]},{"playlist.a"}),[])
+        self.assertNotIn("Radio & Podcasts",CATEGORIES)
+    def test_live_tv_is_not_reclassified_by_group_genre(self):
+        row={"title":"Sports Channel","type":"live_tv","media_class":"live_tv","genre":"Sports"}
+        self.assertEqual(category_for(row),"Live TV")
     def test_rank(self):
         a=dict(row("a"),provider="a"); b=dict(row("b"),provider="b")
         obs={("a",a["file"]):{"failures":4},("b",b["file"]):{"successes":5,"startup_ms":500}}

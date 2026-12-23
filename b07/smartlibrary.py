@@ -7,7 +7,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 CATEGORIES = ("Movies", "TV Series", "Live TV", "Sports", "Documentaries",
-              "Classic & Retro", "Kids & Family", "Music & Concerts", "Radio & Podcasts", "Other")
+              "Classic & Retro", "Kids & Family", "Music & Concerts", "Other")
 
 def normalized(value):
     return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
@@ -41,19 +41,20 @@ def category_for(row):
     section = normalized(row.get("section"))
     title = normalized(row.get("title") or row.get("label"))
     combined = section + " " + genre + " " + title
+    if row.get("media_class") == "live_tv" or row.get("is_live") or kind == "live_tv":
+        return "Live TV"
+    if kind in ("audio", "podcast", "audiobook"):
+        return "Other"
     if kind in ("episode", "tvshow", "season") or row.get("tvshowtitle") or row.get("showtitle"):
         return "TV Series"
     if any(x in section for x in ("tv series", "tv shows", "television series", "series", "shows")):
         return "TV Series"
-    # Prefer specific genre/section signals over a generic movie media type.
     if any(x in combined for x in ("documentary", "documentaries", "nature", "history")):
         return "Documentaries"
     if any(x in combined for x in ("sports", "sport", "football", "soccer", "basketball", "baseball", "hockey", "racing")):
         return "Sports"
     if any(x in combined for x in ("children", "kids", "family", "animation", "cartoon")):
         return "Kids & Family"
-    if any(x in combined for x in ("podcast", "radio", "audio", "talk show", "talk radio")):
-        return "Radio & Podcasts"
     if any(x in combined for x in ("music", "concert", "music video")):
         return "Music & Concerts"
     if any(x in combined for x in ("classic", "retro", "film-noir", "silent")):
@@ -74,6 +75,12 @@ def item_key(row):
     imdb = normalized(ids.get("imdb") or row.get("imdbnumber"))
     tmdb = normalized(ids.get("tmdb"))
     year = int(number(row.get("year")))
+    if category == "Live TV":
+        channel_id = normalized(row.get("tvg_id") or row.get("tvg-id"))
+        if channel_id:
+            return ("live-tv", "id", channel_id)
+        country = normalized(row.get("country"))
+        return ("live-tv", "title-country", title, country) if country else ("live-tv", "title", title)
     if kind == "movie" or category == "Movies":
         if imdb and re.fullmatch(r"tt[0-9]+", imdb):
             return ("movie", "imdb", imdb)
@@ -96,6 +103,9 @@ def merge(listings, enabled):
             continue
         for row in rows[:5000]:
             if not isinstance(row, dict) or row.get("filetype") != "file":
+                continue
+            row_kind = normalized(row.get("type") or row.get("mediatype"))
+            if row_kind in ("audio", "podcast", "audiobook") or row.get("media_class") == "audio":
                 continue
             path = row.get("file")
             title = str(row.get("title") or row.get("label") or "").strip()
@@ -129,7 +139,7 @@ def search(groups, query):
     terms = normalized(query).split()
     return [g for g in groups if all(t in normalized(
         g["title"] + " " + g.get("category", "") + " " +
-        " ".join(s.get("section", "") for s in g.get("sources", []))) for t in terms)]
+        " ".join(str(s.get(k, "")) for s in g.get("sources", []) for k in ("section", "genre", "country", "tvg_id"))) for t in terms)]
 
 def group_id(group):
     return hashlib.sha256(json.dumps(group["key"], ensure_ascii=False).encode("utf-8")).hexdigest()
