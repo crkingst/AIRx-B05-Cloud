@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b07-toshiba-firetv-armv7
+  group: airx-b07-toshiba-firetv-armv7-latest
   cancel-in-progress: true
 jobs:
   build-firetv:
