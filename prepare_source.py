@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b06", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub", "PACKAGE_DESCRIPTION":"AIRx Elite Media HUB - independent development fork of Kodi."}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b07", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub - independent development fork of Kodi."}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
