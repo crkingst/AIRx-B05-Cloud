@@ -7,7 +7,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 CATEGORIES = ("Movies", "TV Series", "Live TV", "Sports", "Documentaries",
-              "Classic & Retro", "Kids & Family", "Music & Concerts", "Other")
+              "Classic & Retro", "Kids & Family", "Music & Concerts", "Radio & Podcasts", "Other")
 
 def normalized(value):
     return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
@@ -52,6 +52,8 @@ def category_for(row):
         return "Sports"
     if any(x in combined for x in ("children", "kids", "family", "animation", "cartoon")):
         return "Kids & Family"
+    if any(x in combined for x in ("podcast", "radio", "audio", "talk show", "talk radio")):
+        return "Radio & Podcasts"
     if any(x in combined for x in ("music", "concert", "music video")):
         return "Music & Concerts"
     if any(x in combined for x in ("classic", "retro", "film-noir", "silent")):
