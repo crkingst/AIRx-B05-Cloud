@@ -331,8 +331,8 @@ def available_addons():
     name = str(item.get("name") or addon_id)
     version = str(item.get("version") or "unknown")
     if not D.yesno("Install video add-on?",
-                   name + "\\n" + addon_id + "  •  v" + version +
-                   "\\n\\nThis installs third-party code from an enabled repository. Continue only if you trust that repository and add-on publisher."):
+                   name + "\n" + addon_id + "  •  v" + version +
+                   "\n\nThis installs third-party code from an enabled repository. Continue only if you trust that repository and add-on publisher."):
         return
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
     D.ok("AIRx", "Kodi has started the add-on installation. After it finishes, choose Refresh All Entertainment Feeds.")
