@@ -30,6 +30,15 @@ with tempfile.TemporaryDirectory() as td:
     before=settings_file.read_text()
     enable_unknown_sources(Path(td))
     check(settings_file.read_text()==before,'unknown-source default patch is repeatable')
+# B07 GitHub discovery and repository/source management must be packaged.
+manager=(ROOT/'b07/github_manager.py').read_text(encoding='utf-8')
+runtime=(ROOT/'b07/runtime_adapter.py').read_text(encoding='utf-8')
+main=(ROOT/'b07/main.py').read_text(encoding='utf-8')
+prep=(ROOT/'prepare_source.py').read_text(encoding='utf-8')
+check('search_repositories' in manager and 'inspect_repository' in manager and 'package_repository' in manager,'GitHub discovery validates repository add-on manifests before packaging')
+check("github_manager.py" in prep,'GitHub repository manager is bundled into the Kodi add-on')
+check('manage_repositories' in main and 'manage_sources' in main and 'github_search' in main,'AIRx exposes GitHub, installed repository and media source managers')
+check('index_provider' in runtime and 'MAX_INDEX_DEPTH' in runtime,'feed refresh recursively indexes nested add-on sections')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
 check(len(buttons)==5 and len(ids)==5,'four main controls and Settings, no duplicate IDs')
