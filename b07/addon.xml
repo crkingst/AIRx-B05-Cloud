@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="plugin.video.airxelite" name="AIRx Universal Entertainment Hub" version="0.7.2" provider-name="AIRx">
+<addon id="plugin.video.airxelite" name="AIRx Universal Entertainment Hub" version="0.7.3" provider-name="AIRx">
   <requires><import addon="xbmc.python" version="3.0.1"/></requires>
   <extension point="xbmc.python.pluginsource" library="main.py"><provides>video</provides></extension>
-  <extension point="xbmc.addon.metadata"><summary lang="en_GB">AIRx Universal Entertainment Hub, powered by Kodi. Automatically discover compatible GitHub repositories, manage installed add-ons and browse categorized media.</summary><description lang="en_GB">Browse indexed titles by category, search across trusted installed video sources, manage add-ons and retain favorites locally.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
+  <extension point="xbmc.addon.metadata"><summary lang="en_GB">AIRx Universal Entertainment Hub, powered by Kodi. Discover repositories across the internet, combine Live TV channels from saved playlists, and browse categorized video from installed sources.</summary><description lang="en_GB">Search and browse video from enabled Kodi add-ons and saved Live TV playlists. Radio and podcasts remain in RADIOx.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
 </addon>
