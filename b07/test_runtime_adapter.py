@@ -1,6 +1,6 @@
 import json
 import unittest
-from runtime_adapter import (providers, repositories, media_sources, set_enabled,
+from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
                              listing, index_provider, ADDON_ID)
 
 def row(provider, kind="file", path="item", label="Example"):
@@ -20,6 +20,11 @@ class RuntimeTests(unittest.TestCase):
                      "broken": False},
                     {"addonid": "repository.off", "name": "Disabled Repo",
                      "version": "1.0", "installed": True, "enabled": False,
+                     "broken": False}]}})
+            if params.get("installed") is False:
+                return json.dumps({"result": {"addons": [
+                    {"addonid": "plugin.video.new", "name": "New Video Add-on",
+                     "version": "2.0", "installed": False, "enabled": False,
                      "broken": False}]}})
             return json.dumps({"result": {"addons": [
                 {"addonid": "plugin.video.demo", "name": "Demo Video",
@@ -53,6 +58,10 @@ class RuntimeTests(unittest.TestCase):
         values = repositories(self.fake)
         self.assertEqual([x["addonid"] for x in values],
                          ["repository.demo", "repository.off"])
+
+    def test_list_available_video_addons(self):
+        values = available_video_addons(self.fake)
+        self.assertEqual(values[0]["addonid"], "plugin.video.new")
 
     def test_list_media_sources(self):
         self.assertEqual(len(media_sources(self.fake)), 2)
