@@ -138,7 +138,7 @@ def inspect_repository(full_name):
     candidates = []
     for entry in tree.get("tree", []):
         path = entry.get("path", "") if isinstance(entry, dict) else ""
-        if not path.endswith("addon.xml"):
+        if path.rsplit("/", 1)[-1] != "addon.xml":
             continue
         parent = path.rsplit("/", 1)[0] if "/" in path else ""
         folder = parent.split("/")[-1] if parent else ""
