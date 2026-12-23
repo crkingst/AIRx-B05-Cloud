@@ -307,7 +307,7 @@ def available_addons():
     try:
         available = available_video_addons(EXEC)
     except Exception as exc:
-        D.ok("AIRx", "Could not read available repository add-ons. Try Refresh Repository Feeds first.\\n" + str(exc)[:200])
+        D.ok("AIRx", "Could not read available repository add-ons. Try Refresh Repository Feeds first.\n" + str(exc)[:200])
         return
     if not available:
         if D.yesno("No available video add-ons listed",
