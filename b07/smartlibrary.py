@@ -45,8 +45,7 @@ def category_for(row):
         return "TV Series"
     if any(x in section for x in ("tv series", "tv shows", "television series", "series", "shows")):
         return "TV Series"
-    if kind == "movie" or any(x in combined for x in ("movie", "movies", "film", "cinema")):
-        return "Movies"
+    # Prefer specific genre/section signals over a generic movie media type.
     if any(x in combined for x in ("documentary", "documentaries", "nature", "history")):
         return "Documentaries"
     if any(x in combined for x in ("sports", "sport", "football", "soccer", "basketball", "baseball", "hockey", "racing")):
@@ -59,6 +58,8 @@ def category_for(row):
         return "Classic & Retro"
     if any(x in combined for x in ("live tv", "live television", "live channel", "iptv", "channels")):
         return "Live TV"
+    if kind == "movie" or any(x in combined for x in ("movie", "movies", "film", "cinema")):
+        return "Movies"
     return "Other"
 
 def item_key(row):
