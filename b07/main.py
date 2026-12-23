@@ -116,15 +116,22 @@ def validate_repository_zip(path):
         with zipfile.ZipFile(path, "r") as archive:
             if archive.testzip() is not None:
                 raise ValueError("ZIP integrity check failed.")
-            names = archive.namelist()
-            if len(names) > 5000:
+            members = archive.infolist()
+            if len(members) > 5000:
                 raise ValueError("ZIP contains too many files.")
             candidates = []
-            for name in names:
-                normalized = name.replace("\\", "/")
+            total_size = 0
+            for member in members:
+                normalized = member.filename.replace("\\\\", "/")
                 if normalized.startswith("/") or any(p == ".." for p in normalized.split("/")):
                     raise ValueError("ZIP contains an unsafe path.")
-                if normalized.endswith("addon.xml"):
+                total_size += int(member.file_size or 0)
+                if total_size > 180 * 1024 * 1024:
+                    raise ValueError("ZIP expands beyond AIRx safety limits.")
+                mode = (member.external_attr >> 16) & 0xFFFF
+                if __import__("stat").S_ISLNK(mode):
+                    raise ValueError("ZIP contains a symbolic link.")
+                if normalized.rsplit("/", 1)[-1] == "addon.xml":
                     candidates.append(normalized)
             for manifest_path in candidates:
                 parent = manifest_path.rsplit("/", 1)[0] if "/" in manifest_path else ""
