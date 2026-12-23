@@ -4,7 +4,7 @@ import sys, types, runpy, tempfile, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from prepare_source import patch_version, enable_unknown_sources, render_splash
+from prepare_source import patch_version, enable_unknown_sources, disable_remote_event_server, render_splash
 count=0
 def check(condition, msg):
     global count
@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
+    check('VERSION_CODE 21.3.1' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
     check('VERSION_CODE 21.3.0' in first,'upstream version preserved for add-on compatibility')
@@ -30,6 +31,19 @@ with tempfile.TemporaryDirectory() as td:
     before=settings_file.read_text()
     enable_unknown_sources(Path(td))
     check(settings_file.read_text()==before,'unknown-source default patch is repeatable')
+
+with tempfile.TemporaryDirectory() as td:
+    settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
+    settings_file=settings_dir/'settings.xml'
+    settings_file.write_text('<settings><section><setting id="services.esenabled" type="boolean"><default>true</default></setting></section></settings>')
+    disable_remote_event_server(Path(td))
+    parsed=ET.parse(settings_file).getroot()
+    setting=parsed.find(".//setting[@id='services.esenabled']")
+    check(setting.findtext('default')=='false','Kodi network EventServer defaults to off on Fire TV')
+    before=settings_file.read_text()
+    disable_remote_event_server(Path(td))
+    check(settings_file.read_text()==before,'EventServer default patch is repeatable')
+
 # B07 GitHub discovery and repository/source management must be packaged.
 manager=(ROOT/'b07/github_manager.py').read_text(encoding='utf-8')
 runtime=(ROOT/'b07/runtime_adapter.py').read_text(encoding='utf-8')
@@ -57,6 +71,7 @@ check(main.count('def featured_repositories():') == 1,'automatic discovery has o
 check('internet_discovery.py' in prep,'internet source module bundled')
 check('tvshowtitle' not in runtime,'Kodi 21.3 directory fields avoid unsupported tvshowtitle')
 check('airx_splash.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
+check('disable_remote_event_server(src)' in prep,'Fire TV EventServer port-conflict mitigation is applied')
 check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
 check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,plugin://plugin.video.airxelite/,return)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')
 probe=ROOT/'tests/plugin.video.airxruntimeprobe'; manifest=ET.parse(probe/'addon.xml').getroot()

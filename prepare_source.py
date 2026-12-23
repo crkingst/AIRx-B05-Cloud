@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.2 - powered by Kodi."}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.2.1 - powered by Kodi.", "VERSION_CODE":"21.3.1"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -24,6 +24,28 @@ def replace_art(path, art):
         new=ImageOps.contain(new.convert('RGBA'),size,getattr(Image,"Resampling",Image).LANCZOS)
         bg=Image.new('RGBA',size,(7,20,35,255)); bg.alpha_composite(new,((size[0]-new.width)//2,(size[1]-new.height)//2))
         bg.save(path)
+
+def disable_remote_event_server(src):
+    """Avoid EventServer port conflicts on Fire TV; local IR/CEC/ADB controls are unaffected."""
+    path=src/'system/settings/settings.xml'
+    if not path.is_file(): raise FileNotFoundError(path)
+    original=path.read_text(encoding='utf-8')
+    root=ET.fromstring(original)
+    matches=root.findall(".//setting[@id='services.esenabled']")
+    if len(matches)!=1: raise ValueError(f'Expected one services.esenabled setting, found {len(matches)}')
+    defaults=matches[0].findall('default')
+    if len(defaults)!=1: raise ValueError('Expected one services.esenabled default')
+    current=(defaults[0].text or '').strip().lower()
+    if current=='true':
+        pattern=re.compile(r'(<setting\s+id="services\.esenabled"[^>]*>.*?<default>)\s*true(\s*</default>.*?</setting>)',re.S)
+        updated,count=pattern.subn(lambda m:m.group(1)+'false'+m.group(2),original,count=1)
+        if count!=1: raise ValueError('Could not safely disable Kodi EventServer default')
+        ET.fromstring(updated)
+        path.write_text(updated,encoding='utf-8')
+    elif current!='false':
+        raise ValueError(f'Unexpected services.esenabled default: {current!r}')
+    print('Kodi network EventServer defaults to OFF to avoid Fire TV port conflicts; physical Fire TV remote and local playback remain available.')
+
 
 def enable_unknown_sources(src):
     """Default Kodi's native third-party add-on source switch to ON in AIRx."""
@@ -130,6 +152,7 @@ def apply(src):
     patch_native_installer(src)
     patch_version(version)
     enable_unknown_sources(src)
+    disable_remote_event_server(src)
     install_elite_addon(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
