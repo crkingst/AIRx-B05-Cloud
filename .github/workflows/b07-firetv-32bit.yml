@@ -17,7 +17,7 @@ permissions:
   contents: read
 concurrency:
   group: airx-b07-toshiba-firetv-armv7
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build-firetv:
     if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b07-universal-entertainment-hub' }}
