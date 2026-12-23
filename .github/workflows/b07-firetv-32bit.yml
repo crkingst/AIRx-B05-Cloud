@@ -1,10 +1,10 @@
 name: AIRx B07 Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b07-firetv-32bit]
+    branches: [b07-universal-entertainment-hub]
     paths:
       - '.github/workflows/b07-firetv-32bit.yml'
-      - 'build_firetv.sh'
+      - 'build_firetv_b07.sh'
       - 'tests/verify_firetv_apk.py'
       - 'prepare_source.py'
       - 'b07/**'
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b07-firetv-32bit' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b07-universal-entertainment-hub' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -31,7 +31,7 @@ jobs:
         run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py tests/verify_firetv_apk.py
       - name: Build native 32-bit ARMv7 Fire TV APK
         shell: bash
-        run: bash build_firetv.sh
+        run: bash build_firetv_b07.sh
       - name: Upload Toshiba Fire TV test package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
