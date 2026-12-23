@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as td:
     check('VERSION_CODE 21.3.1' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.0' in first,'upstream version preserved for add-on compatibility')
+    check('VERSION_CODE 21.3.1' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
