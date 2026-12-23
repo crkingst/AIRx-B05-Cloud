@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as td:
     p.write_text('APP_NAME Kodi\nCOMPANY_NAME XBMC Foundation\nDEV_NAME Team Kodi\nAPP_PACKAGE org.xbmc.kodi\nPACKAGE_IDENTITY XBMCFoundation.Kodi\nPACKAGE_DESCRIPTION Kodi media center\nVERSION_MAJOR 21\nVERSION_MINOR 3\nVERSION_CODE 21.3.0\nADDON_API 21.3.0\nADDON_REPOS repository.xbmc.org|https://mirrors.kodi.tv\n')
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
-    check('APP_PACKAGE com.airx.elite.b06' in first,'isolated application ID')
+    check('APP_PACKAGE com.airx.elite.b07' in first,'isolated application ID')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
     check('VERSION_CODE 21.3.0' in first,'upstream version preserved for add-on compatibility')
