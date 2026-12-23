@@ -16,6 +16,7 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/main.py",
         "assets/addons/plugin.video.airxelite/runtime_adapter.py",
         "assets/addons/plugin.video.airxelite/smartlibrary.py",
+        "assets/addons/plugin.video.airxelite/github_manager.py",
     ]
     missing = [item for item in required if item not in names]
     if missing:
