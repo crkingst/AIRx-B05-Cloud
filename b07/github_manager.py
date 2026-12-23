@@ -210,7 +210,7 @@ def package_repository(info, download_dir):
                 if name.startswith("/") or any(part == ".." for part in name.split("/")):
                     raise GitHubError("GitHub archive contains an unsafe file path.")
                 if name.endswith("/" + suffix):
-                    prefix = name[:-len(suffix)]
+                    prefix = name[:-len("addon.xml")]
                     break
             if prefix is None:
                 raise GitHubError("Verified repository manifest was not present in the downloaded archive.")
