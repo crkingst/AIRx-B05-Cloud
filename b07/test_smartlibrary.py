@@ -22,6 +22,19 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(merge({"a":[row("b")],"b":[row("b")]},{"a"}),[])
     def test_unsafe_paths(self):
         for p in ["https://example.org/movie","plugin://b/item","plugin://a/item\n","file:///etc/passwd"]: self.assertFalse(source_allowed("a",p))
+    def test_direct_https_stream_is_kept(self):
+        rows={"plugin.video.a":[{"filetype":"file","file":"https://cdn.example.test/movie.m3u8","title":"Movie","section":"Movies"}]}
+        out=merge(rows,{"plugin.video.a"})
+        self.assertEqual(len(out),1)
+        self.assertEqual(out[0]["category"],"Movies")
+    def test_http_stream_allowed_but_bad_schemes_rejected(self):
+        self.assertTrue(source_allowed("plugin.video.a","http://cdn.example.test/live.m3u8","file"))
+        self.assertFalse(source_allowed("plugin.video.a","file:///etc/passwd","file"))
+        self.assertFalse(source_allowed("plugin.video.a","https://user:pass@example.test/a","file"))
+        self.assertFalse(source_allowed("plugin.video.a","https://cdn.example.test/a","directory"))
+    def test_section_categorization(self):
+        self.assertEqual(category_for({"title":"Episode 1","section":"TV Series / Drama"}),"TV Series")
+        self.assertEqual(category_for({"title":"Channel One","section":"Live TV"}),"Live TV")
     def test_rank(self):
         a=dict(row("a"),provider="a"); b=dict(row("b"),provider="b")
         obs={("a",a["file"]):{"failures":4},("b",b["file"]):{"successes":5,"startup_ms":500}}
