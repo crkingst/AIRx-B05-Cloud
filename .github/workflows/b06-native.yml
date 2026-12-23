@@ -1,0 +1,46 @@
+name: AIRx B06 Elite Native Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [b06-elite]
+    paths:
+      - '.github/workflows/b06-native.yml'
+permissions:
+  contents: read
+concurrency:
+  group: airx-b06-native
+  cancel-in-progress: false
+jobs:
+  build:
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b06-elite' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run catalog and adapter tests before native compilation
+        run: python3 -m unittest discover -s b06 -v
+      - name: Verify Python syntax
+        run: python3 -m py_compile prepare_source.py b06/main.py b06/runtime_adapter.py b06/smartlibrary.py
+      - name: Build and inspect ARM64 APK
+        shell: bash
+        run: bash build_cloud.sh
+      - name: Upload B06 candidate and test add-ons
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B06-Elite-Android-ARM64
+          path: |
+            dist/*.apk
+            dist/*.zip
+            dist/*.txt
+            dist/*.patch
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload build diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B06-Build-Log
+          path: dist/build.log
+          if-no-files-found: warn
+          retention-days: 3
