@@ -499,12 +499,17 @@ def parse_media_feed(raw, url, content_type=""):
         raw = str(raw).encode("utf-8")
     if raw[:2] == b"\x1f\x8b":
         try:
-            raw = gzip.decompress(raw)
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(MAX_INDEX + 1)
+            if len(raw) > MAX_INDEX:
+                raise DiscoveryError("The decompressed feed exceeds AIRx limits.")
         except OSError as exc:
             raise DiscoveryError("The compressed media feed could not be read.") from exc
     text = raw.decode("utf-8-sig", "replace")
     path = urlsplit(url).path.lower()
-    if text.lstrip().upper().startswith("#EXTM3U") or path.endswith((".m3u", ".m3u8")):
+    if "#EXT-X-" in text and text.lstrip().upper().startswith("#EXTM3U"):
+        rows = [{"filetype": "file", "file": url, "title": urlsplit(url).hostname or "Live stream", "section": "Live TV"}]
+    elif text.lstrip().upper().startswith("#EXTM3U") or path.endswith((".m3u", ".m3u8")):
         rows = _m3u_rows(text)
     elif path.endswith(".pls") or text.lstrip().lower().startswith("[playlist]"):
         rows = _pls_rows(text)

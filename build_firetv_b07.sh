@@ -23,7 +23,7 @@ for d in /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /opt/hostedto
   if [[ -d "$d" ]]; then sudo rm -rf -- "$d"; fi
 done
 sudo apt-get update
-sudo apt-get install -y autoconf automake autopoint bison build-essential ccache cmake curl flex gawk gettext git gperf lib32stdc++6 lib32z1 lib32z1-dev libcurl4-openssl-dev libtool libssl-dev libffi-dev nasm openjdk-17-jdk pkg-config python3 python3-pil python3-distutils unzip zip zlib1g-dev
+sudo apt-get install -y autoconf automake autopoint bison build-essential ccache cmake curl flex gawk gettext git gperf lib32stdc++6 lib32z1 lib32z1-dev libcurl4-openssl-dev libtool libssl-dev libffi-dev nasm openjdk-17-jdk pkg-config python3 python3-pil fonts-dejavu-core python3-distutils unzip zip zlib1g-dev
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
@@ -68,9 +68,9 @@ APK="${apks[0]}"
 grep -q "package: name='com.airx.elite.b072'" "$OUT/AIRx_B07_2_FireTV_badging.txt"
 grep -q "application-label:'AIRx'" "$OUT/AIRx_B07_2_FireTV_badging.txt"
 grep -q "native-code: '$ABI'" "$OUT/AIRx_B07_2_FireTV_badging.txt"
-grep -q 'android.hardware.type.television' "$OUT/AIRx_B07_FireTV_manifest.txt"
-grep -q 'android.software.leanback' "$OUT/AIRx_B07_FireTV_manifest.txt"
-grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B07_FireTV_manifest.txt"
+grep -q 'android.hardware.type.television' "$OUT/AIRx_B07_2_FireTV_manifest.txt"
+grep -q 'android.software.leanback' "$OUT/AIRx_B07_2_FireTV_manifest.txt"
+grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B07_2_FireTV_manifest.txt"
 python3 "$KIT/tests/verify_firetv_apk.py" "$APK"
 DEST="$OUT/AIRx_B07_2_TOSHIBA_32V35U_FIRETV_ARMV7_TEST.apk"
 cp "$APK" "$DEST"

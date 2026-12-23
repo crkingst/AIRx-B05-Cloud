@@ -2,7 +2,7 @@
 """Apply the private AIRx development overlay to a pinned Kodi source checkout."""
 from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
 IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.2 - powered by Kodi."}
 
@@ -51,7 +51,7 @@ def install_elite_addon(src):
     addon='plugin.video.airxelite'
     dest=src/'addons'/addon
     dest.mkdir(parents=True,exist_ok=True)
-    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py']:
+    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py']:
         shutil.copyfile(HERE/'b07'/name,dest/name)
     manifest=src/'system/addon-manifest.xml'
     original=manifest.read_text(encoding='utf-8')
@@ -67,10 +67,67 @@ def install_elite_addon(src):
         install.write_text(data.rstrip()+'\n'+glob+'\n',encoding='utf-8')
 
 
+def render_splash(path):
+    """Render sharp TV-sized fallback art; an approved original asset takes precedence."""
+    if path.is_file():
+        with Image.open(path) as im:
+            im.verify()
+        return
+    from math import hypot
+    w,h=1920,1080
+    im=Image.new('RGB',(w,h))
+    pix=im.load()
+    for y in range(h):
+        for x in range(w):
+            a=max(0,1-hypot((x-520)/1150,(y-420)/850))
+            b=max(0,1-hypot((x-1620)/800,(y-890)/700))
+            pix[x,y]=(int(5+10*a+44*b),int(13+32*a+14*b),int(28+65*a+4*b))
+    d=ImageDraw.Draw(im)
+    fonts=Path('/usr/share/fonts/truetype/dejavu')
+    def font(size,bold=False):
+        return ImageFont.truetype(str(fonts/('DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf')),size)
+    d.arc((90,60,1830,965),200,345,fill='#03bfff',width=12)
+    d.arc((80,70,1830,970),20,170,fill='#ffad28',width=9)
+    big=font(320,True)
+    a=d.textlength('AIR',font=big); b=d.textlength('x',font=big)
+    x=(w-a-b)/2
+    d.text((x,415),'AIR',font=big,fill='#d6f2ff',stroke_width=4,stroke_fill='#2099e9',anchor='lm')
+    d.text((x+a,415),'x',font=big,fill='#ffb42d',stroke_width=3,stroke_fill='#ffdc80',anchor='lm')
+    d.text((960,660),'Universal Entertainment Hub',font=font(65,True),fill='#eef8ff',anchor='mm')
+    d.line((480,735,1440,735),fill='#239fdc',width=3)
+    d.text((960,813),'Powered by Kodi',font=font(50),fill='#ffcf75',anchor='mm')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    im.save(path,'WEBP',quality=94)
+
+def patch_native_installer(src):
+    # Upstream ignores InstallFromZip parameters. Preserve the normal picker
+    # and the unknown-sources policy, while passing the approved local ZIP.
+    p=src/'xbmc/addons/gui/GUIWindowAddonBrowser.h'
+    text=p.read_text(encoding='utf-8')
+    old='static void InstallFromZip();'
+    if old not in text: raise ValueError('Unexpected Kodi ZIP installer declaration')
+    p.write_text(text.replace(old,'static void InstallFromZip(const std::string& selectedPath = {});'),encoding='utf-8')
+    p=src/'xbmc/addons/gui/GUIWindowAddonBrowser.cpp'
+    text=p.read_text(encoding='utf-8')
+    old='void CGUIWindowAddonBrowser::InstallFromZip()'
+    if old not in text: raise ValueError('Unexpected Kodi ZIP installer implementation')
+    text=text.replace(old,'void CGUIWindowAddonBrowser::InstallFromZip(const std::string& selectedPath)')
+    old='    std::string path;\n    if (CGUIDialogFileBrowser::ShowAndGetFile(shares, "*.zip", g_localizeStrings.Get(24041), path))'
+    new='    std::string path = selectedPath;\n    if ((!path.empty() && CGUIDialogYesNo::ShowAndGetInput(CVariant{"AIRx"}, CVariant{"Install this selected ZIP?"}, CVariant{path}, CVariant{""})) ||\n        (path.empty() && CGUIDialogFileBrowser::ShowAndGetFile(shares, "*.zip", g_localizeStrings.Get(24041), path)))'
+    if old not in text: raise ValueError('Unexpected Kodi ZIP picker')
+    p.write_text(text.replace(old,new),encoding='utf-8')
+    p=src/'xbmc/interfaces/builtins/AddonBuiltins.cpp'
+    text=p.read_text(encoding='utf-8')
+    old='CGUIWindowAddonBrowser::InstallFromZip();'
+    if old not in text: raise ValueError('Unexpected Kodi ZIP builtin')
+    p.write_text(text.replace(old,'CGUIWindowAddonBrowser::InstallFromZip(params.empty() ? std::string{} : params[0]);'),encoding='utf-8')
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
         if not p.is_file(): raise FileNotFoundError(p)
+    render_splash(HERE/'branding/airx_splash.webp')
+    patch_native_installer(src)
     patch_version(version)
     enable_unknown_sources(src)
     install_elite_addon(src)

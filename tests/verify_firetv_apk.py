@@ -17,6 +17,7 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/runtime_adapter.py",
         "assets/addons/plugin.video.airxelite/smartlibrary.py",
         "assets/addons/plugin.video.airxelite/github_manager.py",
+        "assets/addons/plugin.video.airxelite/internet_discovery.py",
     ]
     missing = [item for item in required if item not in names]
     if missing:
@@ -37,6 +38,10 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit("No embedded Python standard library assets found")
     if b"AIRx" not in archive.read("assets/addons/skin.estuary/xml/Home.xml") or b"POWERED BY KODI" not in archive.read("assets/addons/skin.estuary/xml/Home.xml"):
         raise SystemExit("AIRx home overlay missing")
+    import xml.etree.ElementTree as ET
+    manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
+    if manifest.attrib.get("version") != "0.7.2":
+        raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
 

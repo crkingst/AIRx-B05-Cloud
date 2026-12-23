@@ -4,7 +4,7 @@ import sys, types, runpy, tempfile, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from prepare_source import patch_version, enable_unknown_sources
+from prepare_source import patch_version, enable_unknown_sources, render_splash
 count=0
 def check(condition, msg):
     global count
@@ -47,7 +47,15 @@ check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','on
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check(any(e.text=='POWERED BY KODI' for e in root.findall('.//label')),'AIRx home clearly credits Kodi')
 check(any(e.text=='UNIVERSAL ENTERTAINMENT HUB' for e in root.findall('.//label')),'AIRx home retains product description')
-check((ROOT/'branding/airx_splash.webp').is_file(),'colorful AIRx splash artwork is bundled')
+with tempfile.TemporaryDirectory() as td:
+    splash=Path(td)/'splash.webp'
+    render_splash(splash)
+    from PIL import Image
+    with Image.open(splash) as im:
+        check(im.size == (1920,1080),'1920x1080 AIRx splash generation verified')
+check(main.count('def featured_repositories():') == 1,'automatic discovery has one implementation')
+check('internet_discovery.py' in prep,'internet source module bundled')
+check('tvshowtitle' not in runtime,'Kodi 21.3 directory fields avoid unsupported tvshowtitle')
 check('airx_splash.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
 check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
 check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,plugin://plugin.video.airxelite/,return)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')

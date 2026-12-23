@@ -9,7 +9,7 @@ MAX_INDEX_ITEMS = 1200
 MAX_INDEX_DIRS = 60
 MAX_INDEX_DEPTH = 4
 PROPERTIES = ["title", "year", "genre", "showtitle", "season", "episode",
-              "uniqueid", "imdbnumber", "thumbnail", "tvshowtitle"]
+              "uniqueid", "imdbnumber", "thumbnail"]
 
 def rpc(execute, method, params):
     reply = json.loads(execute(json.dumps({"jsonrpc": "2.0", "id": 1,
@@ -112,7 +112,12 @@ def index_provider(execute, provider, cancelled=lambda: False):
             continue
         visited.add(path)
         directory_count += 1
-        rows = listing(execute, provider, path)
+        try:
+            rows = listing(execute, provider, path)
+        except RuntimeError:
+            if depth == 0:
+                raise
+            continue
         for row in rows:
             if cancelled():
                 return None
@@ -120,7 +125,8 @@ def index_provider(execute, provider, cancelled=lambda: False):
             if kind == "directory":
                 if depth < MAX_INDEX_DEPTH and len(pending) + directory_count < MAX_INDEX_DIRS:
                     label = str(row.get("label") or row.get("title") or "More")
-                    pending.append((row["file"], depth + 1, sections + [label]))
+                    if label.casefold().strip() not in {"search", "settings", "sign in", "login", "account", "logout", "log out", "clear cache"}:
+                        pending.append((row["file"], depth + 1, sections + [label]))
             elif kind == "file":
                 item = dict(row)
                 item["provider"] = provider

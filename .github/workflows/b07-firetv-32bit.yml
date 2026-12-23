@@ -33,7 +33,7 @@ jobs:
       - name: Run catalog and adapter regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
-        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py tests/verify_firetv_apk.py
+        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py tests/verify_firetv_apk.py
       - name: Build native 32-bit ARMv7 AIRx B07.2 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh

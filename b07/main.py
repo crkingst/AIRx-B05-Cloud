@@ -71,15 +71,21 @@ def folder(title, action, **kw):
     item.setArt({"icon": "DefaultFolder.png"})
     xbmcplugin.addDirectoryItem(HANDLE, route(action, **kw), item, True)
 
+FINISHED = False
+
 def finish(success=True):
-    xbmcplugin.endOfDirectory(HANDLE, succeeded=success, cacheToDisc=False)
+    global FINISHED
+    if not FINISHED:
+        FINISHED = True
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=success, cacheToDisc=False)
 
 def notify(message):
     D.notification("AIRx", message, xbmcgui.NOTIFICATION_INFO, 5000)
 
 def root():
     folder("✦  GET WATCHING — Setup Wizard", "setup")
-    folder("🌐  INTERNET SOURCE DISCOVERY & MANAGER", "internet_menu")
+    folder("FIND INTERNET SOURCES AUTOMATICALLY", "featured_repositories")
+    folder("INTERNET SOURCE CENTER", "internet_menu")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
     folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
@@ -124,13 +130,14 @@ def setup():
 def safe_install_command(path):
     if not isinstance(path, str) or '"' in path or "\n" in path or "\r" in path:
         raise ValueError("Unsafe installer path.")
-    xbmc.executebuiltin('InstallFromZip("' + path + '")')
+    path = xbmcvfs.translatePath(path)
+    if not os.path.isfile(path) or not path.lower().endswith(".zip"):
+        raise ValueError("Choose a local repository ZIP file.")
+    xbmc.executebuiltin('InstallFromZip("' + path + '")', True)
 
 def validate_repository_zip(path):
     try:
         with zipfile.ZipFile(path, "r") as archive:
-            if archive.testzip() is not None:
-                raise ValueError("ZIP integrity check failed.")
             members = archive.infolist()
             if len(members) > 5000:
                 raise ValueError("ZIP contains too many files.")
@@ -148,9 +155,11 @@ def validate_repository_zip(path):
                     raise ValueError("ZIP contains a symbolic link.")
                 if normalized.rsplit("/", 1)[-1] == "addon.xml":
                     candidates.append(normalized)
+            if archive.testzip() is not None:
+                raise ValueError("ZIP integrity check failed.")
             for manifest_path in candidates:
                 parent = manifest_path.rsplit("/", 1)[0] if "/" in manifest_path else ""
-                if parent and not parent.split("/")[-1].startswith("repository."):
+                if not parent or "/" in parent or not parent.startswith("repository."):
                     continue
                 root = ET.fromstring(archive.read(manifest_path))
                 addon_id = root.attrib.get("id", "")
@@ -174,7 +183,7 @@ def install_prepared_repository(path, description):
                    "\n\nRepository add-ons can install and run third-party code. Only continue if you trust this publisher."):
         return
     safe_install_command(path)
-    D.ok("AIRx", "Kodi's native installer has been opened. Follow its installation prompt. When it finishes, return to AIRx and choose Installed Repositories or Refresh Feeds.")
+    D.ok("AIRx", "Installation requested. Check Kodi's installation notification, then Installed Repositories.")
 
 def install_github_repository(full_name):
     info = inspect_repository(full_name)
@@ -187,7 +196,7 @@ def install_github_repository(full_name):
         return
     path = package_repository(info, DOWNLOADS)
     safe_install_command(path)
-    D.ok("AIRx", "The verified repository ZIP has been handed to Kodi's native installer. Complete the prompt, then return to AIRx and refresh the repository list.")
+    D.ok("AIRx", "Installation requested. Check Kodi's installation notification before refreshing repositories.")
 
 def github_search():
     query = D.input("Search GitHub for Kodi repositories", type=xbmcgui.INPUT_ALPHANUM)
@@ -220,6 +229,9 @@ def url_keyboard():
             D.ok("AIRx", "For repository downloads, enter an HTTPS address.")
             return
         value = "https://" + value.lstrip("/")
+    if urlsplit(value).path.lower().endswith(".zip"):
+        download_and_install(value)
+        return
     github_repo = parse_repository_url(value)
     if github_repo:
         try:
@@ -297,9 +309,7 @@ def internet_menu():
 
 def featured_repositories():
     """Search GitHub, GitLab and Codeberg; verify a Kodi repository archive before offering install."""
-    query = D.input("Search all internet repository hosts", defaultt="Kodi repository")
-    if not query:
-        return
+    query = "Kodi repository"
     found = []
     errors = []
     try:
@@ -349,7 +359,7 @@ def featured_repositories():
         else:
             path = package_external_repository(item, DOWNLOADS)
         safe_install_command(path)
-        D.ok("AIRx", "Kodi's installer has opened the verified repository ZIP. Complete the installation, then return to AIRx and refresh repository feeds.")
+        D.ok("AIRx", "Installation requested. Check Kodi's notification, then Installed Repositories.")
     except (GitHubError, DiscoveryError, OSError, ValueError) as exc:
         D.ok("AIRx", "Repository preparation failed.\\n" + str(exc)[:240])
 
@@ -488,10 +498,6 @@ def radio_search():
 def official_addons():
     xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://all/)")
 
-def featured_repositories():
-    internet_menu()
-
-# legacy GitHub-only featured search is replaced by the multi-host finder.
 
 def manage_repositories():
     try:
@@ -622,7 +628,10 @@ def add_source():
 
 
 def refresh():
-    enabled = providers(EXEC)
+    try:
+        enabled = providers(EXEC)
+    except Exception:
+        enabled = {}
     data = read_cache()
     sources = [source for source in _internet_sources(data) if source.get("enabled", True)]
     ids = list(enabled)
@@ -679,7 +688,10 @@ def refresh():
 
 def catalog():
     data = read_cache()
-    enabled = set(providers(EXEC))
+    try:
+        enabled = set(providers(EXEC))
+    except Exception:
+        enabled = set()
     enabled.update(source["id"] for source in _internet_sources(data) if source.get("enabled", True))
     return merge(data, enabled)
 
@@ -698,7 +710,10 @@ def play_options(key):
     if not item:
         return
     sources = item["sources"]
-    names = providers(EXEC)
+    try:
+        names = providers(EXEC)
+    except Exception:
+        names = {}
     for saved in _internet_sources():
         names[saved["id"]] = saved.get("name") or saved["url"]
     options = [names.get(source["provider"], source["provider"]) for source in sources]
@@ -774,6 +789,8 @@ def dispatch(action):
     elif action == "favorites":
         favorites = set(read_cache().get("_favorites", []))
         show([item for item in catalog() if group_id(item) in favorites])
+    elif action == "settings":
+        xbmc.executebuiltin("ActivateWindow(settings)")
     elif action == "play_options":
         play_options(ARGS.get("key", [""])[0])
 
@@ -783,7 +800,8 @@ def run():
         root()
     else:
         dispatch(action)
-        root()
+        if not FINISHED:
+            root()
 
 if __name__ == "__main__":
     try:
