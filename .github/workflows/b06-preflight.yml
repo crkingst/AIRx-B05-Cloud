@@ -1,0 +1,17 @@
+name: AIRx B06 catalog preflight
+on:
+  push:
+    branches: [b06-elite]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s b06 -v
+      - run: python3 -m py_compile prepare_source.py b06/smartlibrary.py
+      - run: python3 -c "import xml.etree.ElementTree as E; r=E.parse('overlay/Home.xml'); assert 'ELITE MEDIA HUB' in [e.text for e in r.findall('.//label')]; assert 'Founders: Clarence & Julia Kingston' in [e.text for e in r.findall('.//label')]"

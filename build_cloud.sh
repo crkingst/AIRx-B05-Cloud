@@ -43,9 +43,10 @@ fi
 git clone --depth 1 --branch "$TAG" https://github.com/xbmc/xbmc.git "$SRC"
 [[ "$(git -C "$SRC" rev-parse HEAD)" == "$COMMIT" ]] || { echo 'Unexpected upstream revision'; exit 2; }
 python3 "$KIT/prepare_source.py" "$SRC"
-git -C "$SRC" diff --binary > "$OUT/AIRx_B05_source_changes.patch"
-printf '%s %s\n' "$TAG" "$COMMIT" > "$OUT/AIRx_B05_upstream.txt"
+git -C "$SRC" diff --binary > "$OUT/AIRx_B06_source_changes.patch"
+printf '%s %s\n' "$TAG" "$COMMIT" > "$OUT/AIRx_B06_upstream.txt"
 python3 "$KIT/tests/check_kit.py"
+(cd "$KIT/b06" && python3 -m unittest -v test_smartlibrary.py)
 # Test the upstream tutorial plugin with desktop API doubles; not native execution.
 bash "$KIT/fetch_example.sh"
 cp "$KIT/tests/plugin.video.example-3.0.2.zip" "$OUT/"
@@ -62,11 +63,11 @@ mapfile -t apks < <(find "$SRC" "$BUILD" -maxdepth 1 -type f -name 'kodiapp-*.ap
 if ((${#apks[@]} != 1)); then echo 'Expected exactly one fresh native APK.'; exit 3; fi
 APK="${apks[0]}"
 "$SDK/build-tools/33.0.1/apksigner" verify "$APK"
-"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B05_badging.txt"
-grep -q "package: name='com.airx.firetv.b05'" "$OUT/AIRx_B05_badging.txt"
-grep -q "application-label:'AIRx'" "$OUT/AIRx_B05_badging.txt"
+"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B06_badging.txt"
+grep -q "package: name='com.airx.elite.b06'" "$OUT/AIRx_B06_badging.txt"
+grep -q "application-label:'AIRx Elite Media HUB'" "$OUT/AIRx_B06_badging.txt"
 python3 "$KIT/tests/verify_apk.py" "$APK"
-DEST="$OUT/AIRx_B05_NATIVE_ANDROID_ARM64_TEST.apk"
+DEST="$OUT/AIRx_B06_NATIVE_ANDROID_ARM64_TEST.apk"
 cp "$APK" "$DEST"
 (cd "$OUT" && sha256sum "$(basename "$DEST")" > SHA256SUMS.txt)
 echo "APK PACKAGE VERIFIED (not device-tested): $DEST"

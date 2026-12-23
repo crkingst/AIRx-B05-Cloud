@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.firetv.b05", "PACKAGE_IDENTITY":"AIRx.PersonalMediaCenter", "PACKAGE_DESCRIPTION":"AIRx personal media center - independent development fork of Kodi."}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b06", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub", "PACKAGE_DESCRIPTION":"AIRx Elite Media HUB - independent development fork of Kodi."}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -55,8 +55,8 @@ def apply(src):
     enable_unknown_sources(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
-    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx'), encoding='utf-8')
-    elif '<string name="app_name">AIRx</string>' not in text: raise ValueError('Unexpected Android label template')
+    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Elite Media HUB'), encoding='utf-8')
+    elif '<string name="app_name">AIRx Elite Media HUB</string>' not in text: raise ValueError('Unexpected Android label template')
     ET.parse(HERE/'overlay/Home.xml')
     shutil.copyfile(HERE/'overlay/Home.xml',home)
     media=src/'tools/android/packaging/media'
