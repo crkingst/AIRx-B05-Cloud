@@ -25,6 +25,11 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+      - name: Restore stable B07 test signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: airx-b07-firetv-debug-keystore-v1
       - name: Run catalog and adapter regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
