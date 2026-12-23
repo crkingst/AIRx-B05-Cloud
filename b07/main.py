@@ -76,7 +76,8 @@ def notify(message):
 
 def root():
     folder("✦  GET WATCHING — Setup Wizard", "setup")
-    folder("⌕  FIND REPOSITORIES ON GITHUB", "github_search")
+    folder("★  FIND COMPATIBLE REPOSITORIES AUTOMATICALLY", "featured_repositories")
+    folder("⌕  SEARCH GITHUB MANUALLY", "github_search")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
     folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
@@ -94,7 +95,8 @@ def root():
     finish()
 
 def setup():
-    choices = ["Search GitHub for Kodi repositories",
+    choices = ["Find compatible repositories automatically",
+               "Search GitHub manually",
                "Install repository ZIP from a URL",
                "Install repository ZIP from this device",
                "Manage installed repositories",
@@ -102,8 +104,9 @@ def setup():
                "Install video add-ons from repositories",
                "Manage media/network sources",
                "Refresh all entertainment feeds"]
-    actions = ["github_search", "repo_url", "repo_local", "manage_repositories",
-               "manage_addons", "available_addons", "manage_sources", "refresh"]
+    actions = ["featured_repositories", "github_search", "repo_url", "repo_local",
+               "manage_repositories", "manage_addons", "available_addons",
+               "manage_sources", "refresh"]
     selected = D.select("AIRx — Get Watching", choices)
     if selected >= 0:
         dispatch(actions[selected])
@@ -261,6 +264,38 @@ def local_zip():
         install_prepared_repository(path, "Selected ZIP: " + path)
     except Exception as exc:
         D.ok("AIRx", str(exc)[:300])
+
+
+def featured_repositories():
+    """Find compatible public Kodi repositories without requiring a typed GitHub query."""
+    try:
+        candidates = search_repositories("Kodi video add-on repository", 20)
+        verified = []
+        for candidate in candidates[:12]:
+            try:
+                info = inspect_repository(candidate["full_name"])
+                verified.append({**candidate, **info})
+                if len(verified) >= 8:
+                    break
+            except GitHubError:
+                continue
+        if not verified:
+            D.ok("AIRx — Repository Finder",
+                 "GitHub search completed, but no directly installable Kodi repository add-ons passed AIRx's compatibility check. Try Search GitHub Manually or enter an official repository ZIP URL.")
+            return
+        options = []
+        for item in verified:
+            summary = str(item.get("description") or "")[:65]
+            options.append(str(item.get("name") or item.get("addon_id")) +
+                           "  •  " + item["full_name"] +
+                           "  •  ★" + str(item.get("stars", 0)) +
+                           (("  —  " + summary) if summary else ""))
+        selected = D.select("Compatible GitHub repositories — choose one to inspect/install", options)
+        if selected < 0:
+            return
+        install_github_repository(verified[selected]["full_name"])
+    except GitHubError as exc:
+        D.ok("AIRx — Repository Finder", str(exc))
 
 def manage_repositories():
     try:
@@ -467,6 +502,8 @@ def play_options(key):
 def dispatch(action):
     if action == "setup":
         setup()
+    elif action == "featured_repositories":
+        featured_repositories()
     elif action == "github_search":
         github_search()
     elif action == "manage_repositories":
