@@ -22,6 +22,9 @@ from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_ad
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
+from internet_discovery import (DiscoveryError, search_external_repositories,
+                                package_external_repository, scan_website as inspect_website,
+                                feed_id, load_media_feed, search_radio_stations)
 
 BASE = sys.argv[0]
 HANDLE = int(sys.argv[1])
@@ -34,7 +37,7 @@ MAX_CACHE = 20 * 1024 * 1024
 MAX_ZIP = 50 * 1024 * 1024
 EXEC = xbmc.executeJSONRPC
 CATEGORIES = ["Movies", "TV Series", "Live TV", "Sports", "Documentaries",
-              "Classic & Retro", "Kids & Family", "Music & Concerts", "Other"]
+              "Classic & Retro", "Kids & Family", "Music & Concerts", "Radio & Podcasts", "Other"]
 
 def read_cache():
     try:
@@ -76,8 +79,8 @@ def notify(message):
 
 def root():
     folder("✦  GET WATCHING — Setup Wizard", "setup")
-    folder("★  FIND COMPATIBLE REPOSITORIES AUTOMATICALLY", "featured_repositories")
-    folder("⌕  SEARCH GITHUB MANUALLY", "github_search")
+    folder("🌐  INTERNET SOURCE DISCOVERY & MANAGER", "internet_menu")
+    folder("★  FIND REPOSITORIES ACROSS THE INTERNET", "featured_repositories")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
     folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
@@ -95,8 +98,14 @@ def root():
     finish()
 
 def setup():
-    choices = ["Find compatible repositories automatically",
+    choices = ["Find compatible repositories across the internet",
                "Search GitHub manually",
+               "Scan a website or repository index",
+               "Add an internet playlist or podcast feed",
+               "Manage internet sources",
+               "Add public live TV directory",
+               "Find radio stations",
+               "Browse official Kodi add-ons",
                "Install repository ZIP from a URL",
                "Install repository ZIP from this device",
                "Manage installed repositories",
@@ -104,7 +113,9 @@ def setup():
                "Install video add-ons from repositories",
                "Manage media/network sources",
                "Refresh all entertainment feeds"]
-    actions = ["featured_repositories", "github_search", "repo_url", "repo_local",
+    actions = ["featured_repositories", "github_search", "scan_website",
+               "add_internet_source", "manage_internet_sources", "add_public_tv",
+               "radio_search", "official_addons", "repo_url", "repo_local",
                "manage_repositories", "manage_addons", "available_addons",
                "manage_sources", "refresh"]
     selected = D.select("AIRx — Get Watching", choices)
@@ -266,7 +277,222 @@ def local_zip():
         D.ok("AIRx", str(exc)[:300])
 
 
+
+def internet_menu():
+    choices = ["Find repositories across GitHub, GitLab and Codeberg",
+               "Scan an independent website / Kodi repository index",
+               "Add an M3U, PLS, XSPF or podcast feed",
+               "Manage saved internet sources",
+               "Add free public live TV playlist",
+               "Find internet radio stations",
+               "Browse official Kodi add-ons",
+               "Search GitHub manually",
+               "Install repository ZIP from a URL"]
+    actions = ["featured_repositories", "scan_website", "add_internet_source",
+               "manage_internet_sources", "add_public_tv", "radio_search",
+               "official_addons", "github_search", "repo_url"]
+    selected = D.select("AIRx — Internet Source Center", choices)
+    if selected >= 0:
+        dispatch(actions[selected])
+
+
 def featured_repositories():
+    """Search GitHub, GitLab and Codeberg; verify a Kodi repository archive before offering install."""
+    query = D.input("Search all internet repository hosts", defaultt="Kodi repository")
+    if not query:
+        return
+    found = []
+    errors = []
+    try:
+        candidates = search_repositories(query, 10)
+        for candidate in candidates[:8]:
+            try:
+                info = inspect_repository(candidate["full_name"])
+                info.update({"provider": "GitHub", "description": candidate.get("description", ""),
+                             "stars": candidate.get("stars", 0), "web_url": candidate.get("html_url", "")})
+                found.append(info)
+            except GitHubError:
+                continue
+    except GitHubError as exc:
+        errors.append("GitHub: " + str(exc))
+    try:
+        external, external_errors = search_external_repositories(query, 6)
+        found.extend(external)
+        errors.extend(external_errors)
+    except DiscoveryError as exc:
+        errors.append(str(exc))
+    if not found:
+        detail = "\\n".join(errors[:3])
+        D.ok("AIRx — Internet Repository Search",
+             "No directly installable Kodi repository packages passed verification on GitHub, GitLab or Codeberg.\\n\\n" +
+             (detail or "Try a broader query or scan a repository ZIP from an independent website."))
+        return
+    options = []
+    for item in found[:20]:
+        options.append(str(item.get("name") or item.get("addon_id")) +
+                       "  •  " + str(item.get("provider")) +
+                       "  •  " + str(item.get("full_name") or item.get("project_url") or "") +
+                       "  •  v" + str(item.get("version", "?")))
+    selected = D.select("Verified Kodi repositories — choose one to inspect/install", options)
+    if selected < 0:
+        return
+    item = found[selected]
+    description = (str(item.get("provider")) + "\\n" +
+                   str(item.get("full_name") or item.get("project_url") or "") + "\\n" +
+                   str(item.get("name")) + "  •  " + str(item.get("addon_id")) +
+                   "  •  v" + str(item.get("version")) +
+                   "\\n\\nAIRx found a Kodi repository manifest and checked the archive structure. This is not a malware scan. Only install publishers you trust.")
+    if not D.yesno("Install verified repository?", description):
+        return
+    try:
+        if item.get("provider") == "GitHub":
+            path = package_repository(item, DOWNLOADS)
+        else:
+            path = package_external_repository(item, DOWNLOADS)
+        safe_install_command(path)
+        D.ok("AIRx", "Kodi's installer has opened the verified repository ZIP. Complete the installation, then return to AIRx and refresh repository feeds.")
+    except (GitHubError, DiscoveryError, OSError, ValueError) as exc:
+        D.ok("AIRx", "Repository preparation failed.\\n" + str(exc)[:240])
+
+
+def scan_website():
+    url = D.input("Website, addons.xml index or repository ZIP URL", defaultt="https://")
+    if not url:
+        return
+    try:
+        found = inspect_website(url.strip())
+        options = [str(item.get("name") or item.get("addon_id")) +
+                   "  •  " + str(item.get("addon_id")) +
+                   "  •  v" + str(item.get("version")) for item in found]
+        selected = D.select("AIRx verified repositories found on website", options)
+        if selected < 0:
+            return
+        item = found[selected]
+        if D.yesno("Install this website repository?",
+                   str(item.get("name")) + "\\n" + str(item.get("zip_url")) +
+                   "\\n\\nAIRx verified the repository add-on manifest and ZIP structure. It has not performed a full security audit."):
+            download_and_install(item["zip_url"])
+    except DiscoveryError as exc:
+        D.ok("AIRx — Website Scanner", str(exc)[:300])
+
+
+def _internet_sources(data=None):
+    data = data if isinstance(data, dict) else read_cache()
+    sources = data.get("_internet_sources", [])
+    return [item for item in sources if isinstance(item, dict) and
+            isinstance(item.get("url"), str) and isinstance(item.get("id"), str)] if isinstance(sources, list) else []
+
+
+def _add_feed_url(url, name=None):
+    rows, final_url = load_media_feed(url.strip())
+    data = read_cache()
+    sources = _internet_sources(data)
+    ident = feed_id(final_url)
+    label = (name or "").strip() or urlsplit(final_url).hostname or "Internet feed"
+    item = {"id": ident, "url": final_url, "name": label[:100], "enabled": True,
+            "last_checked": __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime()),
+            "last_count": len(rows)}
+    sources = [source for source in sources if source.get("id") != ident]
+    sources.append(item)
+    data["_internet_sources"] = sources
+    data[ident] = rows
+    write_cache(data)
+    notify("Added " + label[:55] + " — " + str(len(rows)) + " playable entries")
+    return len(rows)
+
+
+def add_internet_source():
+    url = D.input("Playlist or podcast feed URL", defaultt="https://")
+    if not url:
+        return
+    try:
+        rows, final_url = load_media_feed(url.strip())
+        name = D.input("Name this source", defaultt=urlsplit(final_url).hostname or "Internet feed")
+        _add_feed_url(final_url, name)
+    except DiscoveryError as exc:
+        D.ok("AIRx — Add Internet Source", str(exc)[:280])
+
+
+def add_public_tv():
+    url = "https://iptv-org.github.io/iptv/index.m3u"
+    if not D.yesno("Add public live TV directory?",
+                   "AIRx will import publicly listed channel streams from IPTV-org. Some streams may be unavailable, region-restricted or subject to the broadcaster's terms. AIRx does not bypass restrictions. Add this playlist?"):
+        return
+    try:
+        _add_feed_url(url, "Public Live TV Directory")
+    except DiscoveryError as exc:
+        D.ok("AIRx — Public Live TV", str(exc)[:280])
+
+
+def manage_internet_sources():
+    data = read_cache()
+    sources = _internet_sources(data)
+    if not sources:
+        D.ok("AIRx", "No internet playlists or podcast feeds are saved yet. Add an M3U, PLS, XSPF or RSS feed first.")
+        return
+    options = [str(item.get("name") or item["url"]) +
+               ("  •  ON" if item.get("enabled", True) else "  •  OFF") +
+               "  •  " + str(item.get("last_count", 0)) + " items" for item in sources]
+    selected = D.select("Saved internet sources", options)
+    if selected < 0:
+        return
+    item = sources[selected]
+    actions = ["Refresh this source now",
+               "Disable source" if item.get("enabled", True) else "Enable source",
+               "Remove saved source",
+               "Open source URL"]
+    action = D.select(str(item.get("name") or "Internet source"), actions)
+    if action == 0:
+        try:
+            rows, final_url = load_media_feed(item["url"])
+            data[item["id"]] = rows
+            item["last_count"] = len(rows)
+            item["last_checked"] = __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime())
+            write_cache(data)
+            D.ok("AIRx", "Source refreshed.\\nPlayable entries: " + str(len(rows)))
+        except DiscoveryError as exc:
+            D.ok("AIRx", "Source refresh failed.\\n" + str(exc)[:220])
+    elif action == 1:
+        item["enabled"] = not bool(item.get("enabled", True))
+        write_cache(data)
+        notify("Internet source state updated")
+    elif action == 2:
+        if D.yesno("Remove internet source?", str(item.get("name")) + "\\nThis removes its saved catalog entries from AIRx." ):
+            data["_internet_sources"] = [source for source in sources if source.get("id") != item["id"]]
+            data.pop(item["id"], None)
+            write_cache(data)
+            notify("Internet source removed")
+    elif action == 3:
+        xbmc.executebuiltin('StartAndroidActivity("android.intent.action.VIEW","","' + item["url"] + '")')
+
+
+def radio_search():
+    query = D.input("Find a radio station", defaultt="")
+    if not query:
+        return
+    try:
+        stations = search_radio_stations(query, 25)
+        if not stations:
+            D.ok("AIRx — Radio", "No matching stations were returned.")
+            return
+        options = [s["name"] + "  •  " + s["country"] + "  •  " + s["codec"] +
+                   ((" " + str(s["bitrate"]) + " kbps") if s["bitrate"] else "") for s in stations]
+        selected = D.select("Internet radio stations", options)
+        if selected >= 0:
+            station = stations[selected]
+            xbmc.Player().play(station["url"], xbmcgui.ListItem(label=station["name"]))
+    except DiscoveryError as exc:
+        D.ok("AIRx — Radio", str(exc)[:260])
+
+
+def official_addons():
+    xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://all/")
+
+def featured_repositories():
+    internet_menu()
+
+# legacy GitHub-only featured search is replaced by the multi-host finder.
+def _legacy_featured_repositories():
     """Find compatible public Kodi repositories without requiring a typed GitHub query."""
     try:
         candidates = search_repositories("Kodi video add-on repository", 20)
@@ -424,19 +650,22 @@ def add_source():
     D.ok("AIRx", "Kodi's native source picker will open. Choose Add videos, browse a network location or enter a network path, then save the source. AIRx will list it here.")
     xbmc.executebuiltin("ActivateWindow(filemanager,add)")
 
+
 def refresh():
     enabled = providers(EXEC)
+    data = read_cache()
+    sources = [source for source in _internet_sources(data) if source.get("enabled", True)]
     ids = list(enabled)
-    if not ids:
-        D.ok("AIRx", "No enabled video add-ons were found. Install a video add-on from one of your repositories first.")
-        return
     if len(ids) > MAX_PROVIDERS:
         ids = ids[:MAX_PROVIDERS]
-    if not D.yesno("Refresh entertainment feeds",
-                   "AIRx found " + str(len(ids)) +
-                   " enabled video add-ons. Scan their available folders recursively for movies, shows and playable feeds?"):
+    if not ids and not sources:
+        D.ok("AIRx", "No enabled video add-ons or saved internet feeds were found. Add a repository or playlist first.")
         return
-    data = read_cache()
+    total_tasks = len(ids) + len(sources)
+    if not D.yesno("Refresh all entertainment feeds",
+                   "AIRx will scan " + str(len(ids)) + " Kodi video add-ons and " +
+                   str(len(sources)) + " saved internet playlists. Continue?"):
+        return
     monitor = xbmc.Monitor()
     progress = xbmcgui.DialogProgress()
     progress.create("AIRx — Refreshing Library", "Preparing source scan...")
@@ -444,33 +673,45 @@ def refresh():
     failed = 0
     total_items = 0
     try:
-        for i, provider in enumerate(ids):
+        tasks = [("addon", ident, enabled[ident]) for ident in ids]
+        tasks += [("feed", source["id"], source.get("name") or source["url"]) for source in sources]
+        for i, (kind, ident, label) in enumerate(tasks):
             if monitor.abortRequested() or progress.iscanceled():
                 break
-            progress.update(int(i * 100 / max(1, len(ids))),
-                            "Scanning " + enabled[provider])
+            progress.update(int(i * 100 / max(1, total_tasks)), "Scanning " + str(label)[:80])
             try:
-                rows = index_provider(EXEC, provider,
-                    lambda: monitor.abortRequested() or progress.iscanceled())
-                if rows is None:
-                    break
-                data[provider] = rows
+                if kind == "addon":
+                    rows = index_provider(EXEC, ident,
+                        lambda: monitor.abortRequested() or progress.iscanceled())
+                    if rows is None:
+                        break
+                else:
+                    source = next(item for item in sources if item["id"] == ident)
+                    rows, final_url = load_media_feed(source["url"])
+                    source["url"] = final_url
+                    source["last_count"] = len(rows)
+                    source["last_checked"] = __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime())
+                data[ident] = rows
                 total_items += len(rows)
                 done += 1
             except Exception:
                 failed += 1
+        data["_internet_sources"] = _internet_sources(data)
         write_cache(data)
     except Exception as exc:
-        D.ok("AIRx", "Library refresh could not be saved.\n" + str(exc)[:220])
+        D.ok("AIRx", "Library refresh could not be saved.\\n" + str(exc)[:220])
     finally:
         progress.close()
     D.ok("AIRx — Library Refresh",
-         "Sources scanned: " + str(done) + "\nPlayable entries indexed: " +
-         str(total_items) + "\nSources unavailable: " + str(failed) +
-         "\n\nSome providers limit what they expose. AIRx now accepts both add-on links and direct HTTP(S) stream URLs.")
+         "Sources scanned: " + str(done) + "\\nPlayable entries indexed: " +
+         str(total_items) + "\\nSources unavailable: " + str(failed) +
+         "\\n\\nSome providers limit what they expose. Streams may be region-restricted or unavailable.")
 
 def catalog():
-    return merge(read_cache(), set(providers(EXEC)))
+    data = read_cache()
+    enabled = set(providers(EXEC))
+    enabled.update(source["id"] for source in _internet_sources(data) if source.get("enabled", True))
+    return merge(data, enabled)
 
 def show(items):
     for item in items[:2000]:
@@ -488,7 +729,9 @@ def play_options(key):
         return
     sources = item["sources"]
     names = providers(EXEC)
-    options = [names.get(s["provider"], s["provider"]) for s in sources]
+    for saved in _internet_sources():
+        names[saved["id"]] = saved.get("name") or saved["url"]
+    options = [names.get(source["provider"], source["provider"]) for source in sources]
     selected = D.select("Choose a source for " + item["title"], options)
     if selected < 0:
         return
@@ -502,8 +745,22 @@ def play_options(key):
 def dispatch(action):
     if action == "setup":
         setup()
+    elif action == "internet_menu":
+        internet_menu()
     elif action == "featured_repositories":
         featured_repositories()
+    elif action == "scan_website":
+        scan_website()
+    elif action == "add_internet_source":
+        add_internet_source()
+    elif action == "manage_internet_sources":
+        manage_internet_sources()
+    elif action == "add_public_tv":
+        add_public_tv()
+    elif action == "radio_search":
+        radio_search()
+    elif action == "official_addons":
+        official_addons()
     elif action == "github_search":
         github_search()
     elif action == "manage_repositories":
