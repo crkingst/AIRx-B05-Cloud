@@ -33,11 +33,11 @@ with tempfile.TemporaryDirectory() as td:
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
 check(len(buttons)==5 and len(ids)==5,'four main controls and Settings, no duplicate IDs')
-check(any(b.findtext('label')=='BROWSE EVERYTHING' and b.findtext('onclick')=='ActivateWindow(videos,addons://sources/video/,return)' for b in buttons),'Browse Everything opens Kodi native video add-on source hub')
+check(any(b.findtext('label')=='SMART LIBRARY' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/,return)' for b in buttons),'Smart Library opens bundled native plugin')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
-check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,root)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')
+check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(filemanager)','ActivateWindow(addonbrowser)','ActivateWindow(videos,addons://sources/video/,return)','ActivateWindow(videos,plugin://plugin.video.airxelite/,return)','ActivateWindow(settings)'},'native windows are used, no external Kodi app')
 probe=ROOT/'tests/plugin.video.airxruntimeprobe'; manifest=ET.parse(probe/'addon.xml').getroot()
 check(manifest.attrib['id']=='plugin.video.airxruntimeprobe','real Kodi plugin manifest schema')
 check(manifest.find('requires/import').attrib['addon']=='xbmc.python','Kodi Python API dependency declared')

@@ -47,12 +47,34 @@ def enable_unknown_sources(src):
     print('Kodi native unknown add-on sources default to ON; update policy remains unchanged.')
 
 
+def install_elite_addon(src):
+    addon='plugin.video.airxelite'
+    dest=src/'addons'/addon
+    dest.mkdir(parents=True,exist_ok=True)
+    for name in ['addon.xml','main.py','runtime_adapter.py']:
+        shutil.copyfile(HERE/'b06'/name,dest/name)
+    shutil.copyfile(HERE/'b06/smartlibrary.py',dest/'smartlibrary.py')
+    manifest=src/'system/addon-manifest.xml'
+    original=manifest.read_text(encoding='utf-8')
+    line='  <addon>'+addon+'</addon>'
+    if line not in original:
+        if original.count('</addons>')!=1: raise ValueError('Unexpected system addon manifest')
+        manifest.write_text(original.replace('</addons>',line+'\n</addons>'),encoding='utf-8')
+    ET.parse(manifest)
+    install=src/'cmake/installdata/common/addons.txt'
+    data=install.read_text(encoding='utf-8')
+    glob='addons/'+addon+'/*'
+    if glob not in data.splitlines():
+        install.write_text(data.rstrip()+'\n'+glob+'\n',encoding='utf-8')
+
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
         if not p.is_file(): raise FileNotFoundError(p)
     patch_version(version)
     enable_unknown_sources(src)
+    install_elite_addon(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
     if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Elite Media HUB'), encoding='utf-8')

@@ -43,10 +43,11 @@ fi
 git clone --depth 1 --branch "$TAG" https://github.com/xbmc/xbmc.git "$SRC"
 [[ "$(git -C "$SRC" rev-parse HEAD)" == "$COMMIT" ]] || { echo 'Unexpected upstream revision'; exit 2; }
 python3 "$KIT/prepare_source.py" "$SRC"
+git -C "$SRC" add -N addons/plugin.video.airxelite
 git -C "$SRC" diff --binary > "$OUT/AIRx_B06_source_changes.patch"
 printf '%s %s\n' "$TAG" "$COMMIT" > "$OUT/AIRx_B06_upstream.txt"
 python3 "$KIT/tests/check_kit.py"
-(cd "$KIT/b06" && python3 -m unittest -v test_smartlibrary.py)
+(cd "$KIT/b06" && python3 -m unittest discover -v)
 # Test the upstream tutorial plugin with desktop API doubles; not native execution.
 bash "$KIT/fetch_example.sh"
 cp "$KIT/tests/plugin.video.example-3.0.2.zip" "$OUT/"

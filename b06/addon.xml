@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon id="plugin.video.airxelite" name="AIRx Elite Media HUB" version="0.6.0" provider-name="Clarence &amp; Julia Kingston">
+  <requires><import addon="xbmc.python" version="3.0.1"/></requires>
+  <extension point="xbmc.python.pluginsource" library="main.py"><provides>video</provides></extension>
+  <extension point="xbmc.addon.metadata"><summary lang="en_GB">AIRx unified local title catalog</summary><description lang="en_GB">Index selected trusted video add-ons and browse combined titles inside the native media center.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
+</addon>
