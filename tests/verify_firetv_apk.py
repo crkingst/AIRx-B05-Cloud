@@ -37,6 +37,10 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit("No embedded Python standard library assets found")
     if b"AIRx" not in archive.read("assets/addons/skin.estuary/xml/Home.xml"):
         raise SystemExit("AIRx home overlay missing")
+    if b"Powered by Kodi" not in archive.read("assets/addons/skin.estuary/xml/Home.xml"):
+        raise SystemExit("AIRx startup branding missing from home")
+    if "assets/media/splash.jpg" not in names:
+        raise SystemExit("AIRx native splash missing")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
 

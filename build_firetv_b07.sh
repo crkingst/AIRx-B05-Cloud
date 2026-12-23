@@ -62,7 +62,7 @@ make -C "$BUILD" apk
 mapfile -t apks < <(find "$SRC" "$BUILD" -maxdepth 1 -type f -name 'kodiapp-*.apk' -newer "$marker" -print)
 if (("${#apks[@]}" != 1)); then echo 'Expected exactly one fresh native APK.'; exit 3; fi
 APK="${apks[0]}"
-"$SDK/build-tools/33.0.1/apksigner" verify "$APK"
+"$SDK/build-tools/33.0.1/apksigner" verify --print-certs "$APK" | tee "$OUT/AIRx_B07_signing_certificate.txt"
 "$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B07_FireTV_badging.txt"
 "$SDK/build-tools/33.0.1/aapt" dump xmltree "$APK" AndroidManifest.xml > "$OUT/AIRx_B07_FireTV_manifest.txt"
 grep -q "package: name='com.airx.elite.b07'" "$OUT/AIRx_B07_FireTV_badging.txt"

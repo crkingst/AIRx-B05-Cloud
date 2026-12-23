@@ -3,6 +3,7 @@
 from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps
+import importlib.util
 HERE=Path(__file__).resolve().parent
 IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b07", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub - independent development fork of Kodi."}
 
@@ -67,6 +68,12 @@ def install_elite_addon(src):
         install.write_text(data.rstrip()+'\n'+glob+'\n',encoding='utf-8')
 
 
+def load_overlay(rel):
+    spec=importlib.util.spec_from_file_location(Path(rel).stem,HERE/rel)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
@@ -74,6 +81,7 @@ def apply(src):
     patch_version(version)
     enable_unknown_sources(src)
     install_elite_addon(src)
+    load_overlay('b07/native_overlay.py').apply_native_install(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
     if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Elite Media HUB'), encoding='utf-8')
@@ -86,6 +94,17 @@ def apply(src):
     for name,art in [('applaunch_screen.png','banner.png'),('icon80x80.png','icon.png'),('Splash.png','banner.png')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Android identity, launcher label and four-button home overlay applied; native Kodi library name retained. Other upstream screens remain intact.')
+    load_overlay('branding/airx_splash.py').apply_splash(src)
+    layout=src/'tools/android/packaging/xbmc/res/layout/activity_splash.xml'
+    xml=layout.read_text(encoding='utf-8')
+    xml=xml.replace('android:scaleType="centerCrop"','android:scaleType="fitCenter"')
+    xml=xml.replace('android:textSize="16dp"','android:textSize="14sp"')
+    layout.write_text(xml,encoding='utf-8')
+    java=src/'tools/android/packaging/xbmc/src/Splash.java.in'
+    code=java.read_text(encoding='utf-8')
+    for old in ('Clearing cache...', 'External storage OK...', 'Starting @APP_NAME@...', 'Preparing for first run. Please wait...'):
+        code=code.replace('"'+old+'"','"Preparing AIRx..."')
+    java.write_text(code,encoding='utf-8')
+    print('AIRx startup branding, native installer and home overlay applied.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)

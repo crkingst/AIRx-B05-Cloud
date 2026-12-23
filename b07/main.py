@@ -76,7 +76,8 @@ def notify(message):
 
 def root():
     folder("✦  GET WATCHING — Setup Wizard", "setup")
-    folder("⌕  FIND REPOSITORIES ON GITHUB", "github_search")
+    folder("★  DISCOVER REPOSITORIES — NO TYPING", "featured")
+    folder("⌕  SEARCH GITHUB BY NAME", "github_search")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
     folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
@@ -94,7 +95,8 @@ def root():
     finish()
 
 def setup():
-    choices = ["Search GitHub for Kodi repositories",
+    choices = ["Discover repositories automatically",
+               "Search GitHub for Kodi repositories",
                "Install repository ZIP from a URL",
                "Install repository ZIP from this device",
                "Manage installed repositories",
@@ -102,7 +104,7 @@ def setup():
                "Install video add-ons from repositories",
                "Manage media/network sources",
                "Refresh all entertainment feeds"]
-    actions = ["github_search", "repo_url", "repo_local", "manage_repositories",
+    actions = ["featured", "github_search", "repo_url", "repo_local", "manage_repositories",
                "manage_addons", "available_addons", "manage_sources", "refresh"]
     selected = D.select("AIRx — Get Watching", choices)
     if selected >= 0:
@@ -116,8 +118,6 @@ def safe_install_command(path):
 def validate_repository_zip(path):
     try:
         with zipfile.ZipFile(path, "r") as archive:
-            if archive.testzip() is not None:
-                raise ValueError("ZIP integrity check failed.")
             members = archive.infolist()
             if len(members) > 5000:
                 raise ValueError("ZIP contains too many files.")
@@ -135,6 +135,8 @@ def validate_repository_zip(path):
                     raise ValueError("ZIP contains a symbolic link.")
                 if normalized.rsplit("/", 1)[-1] == "addon.xml":
                     candidates.append(normalized)
+            if archive.testzip() is not None:
+                raise ValueError("ZIP integrity check failed.")
             for manifest_path in candidates:
                 parent = manifest_path.rsplit("/", 1)[0] if "/" in manifest_path else ""
                 if parent and not parent.split("/")[-1].startswith("repository."):
@@ -161,7 +163,7 @@ def install_prepared_repository(path, description):
                    "\n\nRepository add-ons can install and run third-party code. Only continue if you trust this publisher."):
         return
     safe_install_command(path)
-    D.ok("AIRx", "Kodi's native installer has been opened. Follow its installation prompt. When it finishes, return to AIRx and choose Installed Repositories or Refresh Feeds.")
+    notify("Repository installation requested. Confirm the native prompt.")
 
 def install_github_repository(full_name):
     info = inspect_repository(full_name)
@@ -174,10 +176,31 @@ def install_github_repository(full_name):
         return
     path = package_repository(info, DOWNLOADS)
     safe_install_command(path)
-    D.ok("AIRx", "The verified repository ZIP has been handed to Kodi's native installer. Complete the prompt, then return to AIRx and refresh the repository list.")
+    notify("Repository installation requested. Confirm the native prompt.")
 
-def github_search():
-    query = D.input("Search GitHub for Kodi repositories", type=xbmcgui.INPUT_ALPHANUM)
+def featured():
+    choices = ["Official Kodi add-on repository (recommended)",
+               "Find official publisher repositories on GitHub",
+               "Find public-domain and archive repositories on GitHub",
+               "Find free legal streaming repositories on GitHub",
+               "Find music and radio repositories on GitHub",
+               "Search by name (optional)"]
+    choice = D.select("AIRx — Discover repositories", choices)
+    if choice < 0:
+        return
+    if choice == 0:
+        xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://repository.xbmc.org/,return)")
+        return
+    queries = ["official repository", "public domain repository",
+               "legal free streaming repository", "radio repository"]
+    if choice == 5:
+        github_search()
+    else:
+        github_search(queries[choice-1])
+
+def github_search(query=None):
+    if query is None:
+        query = D.input("Search GitHub for Kodi repositories", type=xbmcgui.INPUT_ALPHANUM)
     if not query:
         return
     try:
@@ -207,7 +230,7 @@ def url_keyboard():
             D.ok("AIRx", "For repository downloads, enter an HTTPS address.")
             return
         value = "https://" + value.lstrip("/")
-    github_repo = parse_repository_url(value)
+    github_repo = parse_repository_url(value) if not urlsplit(value).path.lower().endswith(".zip") else None
     if github_repo:
         try:
             install_github_repository(github_repo)
@@ -467,6 +490,8 @@ def play_options(key):
 def dispatch(action):
     if action == "setup":
         setup()
+    elif action == "featured":
+        featured()
     elif action == "github_search":
         github_search()
     elif action == "manage_repositories":
@@ -485,10 +510,14 @@ def dispatch(action):
         local_zip()
     elif action == "refresh":
         refresh()
+    elif action == "settings":
+        xbmc.executebuiltin("ActivateWindow(settings)")
     elif action == "search":
         query = D.input("Search all indexed titles")
         if query:
             show(search(catalog(), query))
+        else:
+            root()
     elif action == "all":
         show(catalog())
     elif action == "category":
@@ -506,7 +535,8 @@ def run():
         root()
     else:
         dispatch(action)
-        root()
+        if action not in ("all", "category", "favorites", "search"):
+            root()
 
 if __name__ == "__main__":
     try:
