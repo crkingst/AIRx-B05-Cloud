@@ -21,7 +21,7 @@ class CatalogTests(unittest.TestCase):
     def test_disabled_and_wrong_provider(self):
         self.assertEqual(merge({"a":[row("b")],"b":[row("b")]},{"a"}),[])
     def test_unsafe_paths(self):
-        for p in ["https://example.org/movie","plugin://b/item","plugin://a/item\n","file:///etc/passwd"]: self.assertFalse(source_allowed("a",p))
+        for p in ["plugin://b/item","plugin://a/item\n","file:///etc/passwd"]: self.assertFalse(source_allowed("a",p))
     def test_direct_https_stream_is_kept(self):
         rows={"plugin.video.a":[{"filetype":"file","file":"https://cdn.example.test/movie.m3u8","title":"Movie","section":"Movies"}]}
         out=merge(rows,{"plugin.video.a"})
