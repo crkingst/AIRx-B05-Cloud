@@ -252,7 +252,7 @@ def package_repository(info, download_dir):
                 raise GitHubError("Repository ID changed during packaging.")
         os.replace(output_path + ".tmp", output_path)
         return output_path
-    except (OSError, zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+    except (OSError, zipfile.BadZipFile, KeyError, ET.ParseError, GitHubError) as exc:
         try:
             if os.path.exists(output_path + ".tmp"):
                 os.remove(output_path + ".tmp")
