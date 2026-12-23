@@ -20,7 +20,7 @@ from xml.etree import ElementTree as ET
 
 USER_AGENT = "AIRx-Universal-Entertainment-Hub/0.7.2"
 MAX_JSON = 3 * 1024 * 1024
-MAX_INDEX = 8 * 1024 * 1024
+MAX_INDEX = 18 * 1024 * 1024
 MAX_ARCHIVE = 60 * 1024 * 1024
 MAX_FILES = 5000
 MAX_UNPACKED = 180 * 1024 * 1024
@@ -173,7 +173,7 @@ def _project_archive(provider, item):
         "branch": branch,
         "project_url": item.get("web_url", ""),
         "stars": int(item.get("stars") or 0),
-        "_archive_bytes": payload,
+        "archive_url": url,
     })
     return info
 
@@ -263,12 +263,15 @@ def search_external_repositories(query="Kodi repository", limit_per_host=6):
 
 
 def package_external_repository(info, download_dir):
-    payload = info.get("_archive_bytes")
-    if not isinstance(payload, bytes) or len(payload) > MAX_ARCHIVE:
-        raise DiscoveryError("The verified project archive is no longer available; scan the source again.")
-    manifest_path = info.get("manifest_path", "")
-    prefix = info.get("archive_prefix", "")
-    addon_id = info.get("addon_id", "")
+    url = info.get("archive_url")
+    if not isinstance(url, str):
+        raise DiscoveryError("The verified project archive URL is missing; scan the source again.")
+    payload, _, _ = read_url(url, MAX_ARCHIVE, {"Accept": "application/zip"})
+    verified = _archive_manifest(payload)
+    if verified.get("addon_id") != info.get("addon_id") or verified.get("version") != info.get("version"):
+        raise DiscoveryError("The repository changed after discovery. Scan it again before installing.")
+    prefix = verified.get("archive_prefix", "")
+    addon_id = verified.get("addon_id", "")
     if not prefix or not addon_id.startswith("repository."):
         raise DiscoveryError("The repository package has not passed AIRx verification.")
     os.makedirs(download_dir, exist_ok=True)
@@ -327,15 +330,16 @@ class _Links(HTMLParser):
 def scan_website(url):
     """Inspect a direct ZIP, Kodi addons.xml index, or HTML directory for repo ZIPs."""
     parsed = validate_url(url)
-    raw, final_url, content_type = read_url(url, MAX_INDEX)
-    path = urlsplit(final_url).path.lower()
+    path = urlsplit(url).path.lower()
+    raw, final_url, content_type = read_url(url, MAX_ARCHIVE if path.endswith(".zip") else MAX_INDEX)
     if path.endswith(".zip") or raw[:4] == b"PK\x03\x04":
         info = _archive_manifest(raw)
         info.update({"provider": "Website", "zip_url": final_url, "project_url": final_url})
         return [info]
     if path.endswith(".gz") or raw[:2] == b"\x1f\x8b":
         try:
-            raw = gzip.decompress(raw)
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as compressed:
+                raw = compressed.read(MAX_INDEX + 1)
         except OSError as exc:
             raise DiscoveryError("The compressed repository index could not be read.") from exc
         if len(raw) > MAX_INDEX:
@@ -366,7 +370,7 @@ def scan_website(url):
         raise DiscoveryError("No Kodi addons.xml index or compatible repository ZIP links were found on that page.")
     nodes = root.findall(".//addon")
     candidates = []
-    base = final_url.rsplit("/", 1)[0] + "/"
+    base = urljoin(final_url, "./")
     for node in nodes[:1000]:
         addon_id = node.attrib.get("id", "")
         version = node.attrib.get("version", "")
@@ -472,7 +476,9 @@ def _rss_rows(raw):
     rows = []
     for item in root.findall(".//item") + root.findall(".//{*}entry"):
         title = item.findtext("title") or item.findtext("{*}title") or "Podcast episode"
-        enclosure = item.find("enclosure") or item.find("{*}enclosure")
+        enclosure = item.find("enclosure")
+        if enclosure is None:
+            enclosure = item.find("{*}enclosure")
         url = enclosure.attrib.get("url", "") if enclosure is not None else ""
         if not url:
             for link in item.findall("link") + item.findall("{*}link"):
