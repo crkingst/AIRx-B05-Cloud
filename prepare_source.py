@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b07", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub - independent development fork of Kodi."}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.2 - powered by Kodi."}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -76,16 +76,16 @@ def apply(src):
     install_elite_addon(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
-    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Elite Media HUB'), encoding='utf-8')
-    elif '<string name="app_name">AIRx Elite Media HUB</string>' not in text: raise ValueError('Unexpected Android label template')
+    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx'), encoding='utf-8')
+    elif '<string name="app_name">AIRx</string>' not in text: raise ValueError('Unexpected Android label template')
     ET.parse(HERE/'overlay/Home.xml')
     shutil.copyfile(HERE/'overlay/Home.xml',home)
     media=src/'tools/android/packaging/media'
     for p in media.rglob('ic_launcher.png'): replace_art(p,HERE/'branding/icon.png')
-    for p in media.rglob('banner.png'): replace_art(p,HERE/'branding/banner.png')
-    for name,art in [('applaunch_screen.png','banner.png'),('icon80x80.png','icon.png'),('Splash.png','banner.png')]:
+    for p in media.rglob('banner.png'): replace_art(p,HERE/'branding/airx_splash.webp')
+    for name,art in [('applaunch_screen.png','airx_splash.webp'),('icon80x80.png','icon.png'),('Splash.png','airx_splash.webp')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Android identity, launcher label and four-button home overlay applied; native Kodi library name retained. Other upstream screens remain intact.')
+    print('AIRx Android identity, launcher label and five-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)
