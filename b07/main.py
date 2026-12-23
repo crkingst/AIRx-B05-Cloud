@@ -80,7 +80,6 @@ def notify(message):
 def root():
     folder("✦  GET WATCHING — Setup Wizard", "setup")
     folder("🌐  INTERNET SOURCE DISCOVERY & MANAGER", "internet_menu")
-    folder("★  FIND REPOSITORIES ACROSS THE INTERNET", "featured_repositories")
     folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
     folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
     folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
@@ -383,8 +382,9 @@ def _internet_sources(data=None):
             isinstance(item.get("url"), str) and isinstance(item.get("id"), str)] if isinstance(sources, list) else []
 
 
-def _add_feed_url(url, name=None):
-    rows, final_url = load_media_feed(url.strip())
+def _add_feed_url(url, name=None, rows=None, final_url=None):
+    if rows is None or final_url is None:
+        rows, final_url = load_media_feed(url.strip())
     data = read_cache()
     sources = _internet_sources(data)
     ident = feed_id(final_url)
@@ -408,13 +408,13 @@ def add_internet_source():
     try:
         rows, final_url = load_media_feed(url.strip())
         name = D.input("Name this source", defaultt=urlsplit(final_url).hostname or "Internet feed")
-        _add_feed_url(final_url, name)
+        _add_feed_url(final_url, name, rows, final_url)
     except DiscoveryError as exc:
         D.ok("AIRx — Add Internet Source", str(exc)[:280])
 
 
 def add_public_tv():
-    url = "https://iptv-org.github.io/iptv/index.m3u"
+    url = "https://iptv-org.github.io/iptv/countries/us.m3u"
     if not D.yesno("Add public live TV directory?",
                    "AIRx will import publicly listed channel streams from IPTV-org. Some streams may be unavailable, region-restricted or subject to the broadcaster's terms. AIRx does not bypass restrictions. Add this playlist?"):
         return
@@ -463,7 +463,7 @@ def manage_internet_sources():
             write_cache(data)
             notify("Internet source removed")
     elif action == 3:
-        xbmc.executebuiltin('StartAndroidActivity("android.intent.action.VIEW","","' + item["url"] + '")')
+        D.ok("AIRx — Source URL", item["url"])
 
 
 def radio_search():
@@ -486,42 +486,12 @@ def radio_search():
 
 
 def official_addons():
-    xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://all/")
+    xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://all/)")
 
 def featured_repositories():
     internet_menu()
 
 # legacy GitHub-only featured search is replaced by the multi-host finder.
-def _legacy_featured_repositories():
-    """Find compatible public Kodi repositories without requiring a typed GitHub query."""
-    try:
-        candidates = search_repositories("Kodi video add-on repository", 20)
-        verified = []
-        for candidate in candidates[:12]:
-            try:
-                info = inspect_repository(candidate["full_name"])
-                verified.append({**candidate, **info})
-                if len(verified) >= 8:
-                    break
-            except GitHubError:
-                continue
-        if not verified:
-            D.ok("AIRx — Repository Finder",
-                 "GitHub search completed, but no directly installable Kodi repository add-ons passed AIRx's compatibility check. Try Search GitHub Manually or enter an official repository ZIP URL.")
-            return
-        options = []
-        for item in verified:
-            summary = str(item.get("description") or "")[:65]
-            options.append(str(item.get("name") or item.get("addon_id")) +
-                           "  •  " + item["full_name"] +
-                           "  •  ★" + str(item.get("stars", 0)) +
-                           (("  —  " + summary) if summary else ""))
-        selected = D.select("Compatible GitHub repositories — choose one to inspect/install", options)
-        if selected < 0:
-            return
-        install_github_repository(verified[selected]["full_name"])
-    except GitHubError as exc:
-        D.ok("AIRx — Repository Finder", str(exc))
 
 def manage_repositories():
     try:
@@ -732,8 +702,21 @@ def play_options(key):
     for saved in _internet_sources():
         names[saved["id"]] = saved.get("name") or saved["url"]
     options = [names.get(source["provider"], source["provider"]) for source in sources]
+    data = read_cache()
+    favorites = set(data.get("_favorites", []))
+    is_favorite = group_id(item) in favorites
+    options.append("Remove from Favorites" if is_favorite else "Add to Favorites")
     selected = D.select("Choose a source for " + item["title"], options)
     if selected < 0:
+        return
+    if selected == len(sources):
+        if is_favorite:
+            favorites.discard(group_id(item))
+        else:
+            favorites.add(group_id(item))
+        data["_favorites"] = sorted(favorites)
+        write_cache(data)
+        notify("Favorites updated")
         return
     source = sources[selected]
     path = source.get("file", "")
