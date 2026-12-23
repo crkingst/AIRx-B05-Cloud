@@ -24,7 +24,7 @@ from github_manager import (GitHubError, search_repositories,
                             parse_repository_url)
 from internet_discovery import (DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
-                                feed_id, load_media_feed, search_radio_stations)
+                                feed_id, load_media_feed)
 
 BASE = sys.argv[0]
 HANDLE = int(sys.argv[1])
@@ -37,7 +37,7 @@ MAX_CACHE = 20 * 1024 * 1024
 MAX_ZIP = 50 * 1024 * 1024
 EXEC = xbmc.executeJSONRPC
 CATEGORIES = ["Movies", "TV Series", "Live TV", "Sports", "Documentaries",
-              "Classic & Retro", "Kids & Family", "Music & Concerts", "Radio & Podcasts", "Other"]
+              "Classic & Retro", "Kids & Family", "Music & Concerts", "Other"]
 
 def read_cache():
     try:
@@ -83,34 +83,95 @@ def notify(message):
     D.notification("AIRx", message, xbmcgui.NOTIFICATION_INFO, 5000)
 
 def root():
-    folder("✦  GET WATCHING — Setup Wizard", "setup")
-    folder("FIND INTERNET SOURCES AUTOMATICALLY", "featured_repositories")
-    folder("INTERNET SOURCE CENTER", "internet_menu")
-    folder("▣  INSTALLED REPOSITORIES", "manage_repositories")
-    folder("▤  INSTALLED VIDEO ADD-ONS", "manage_addons")
-    folder("＋  AVAILABLE VIDEO ADD-ONS", "available_addons")
-    folder("⌘  MEDIA SOURCES", "manage_sources")
-    folder("＋  ADD MEDIA / NETWORK SOURCE", "add_source")
-    folder("＋  INSTALL REPOSITORY ZIP FROM URL", "repo_url")
-    folder("＋  INSTALL REPOSITORY ZIP FROM DEVICE", "repo_local")
-    folder("↻  REFRESH ALL ENTERTAINMENT FEEDS", "refresh")
     folder("⌕  SEARCH EVERYTHING", "search")
-    for category in CATEGORIES:
-        folder("▶  " + category, "category", name=category)
-    folder("♥  FAVORITES", "favorites")
-    folder("▤  ALL INDEXED TITLES", "all")
-    folder("⚙  AIRx SETTINGS", "settings")
+    folder("▣  LIVE TV", "live_tv")
+    folder("▶  MOVIES & TV", "movies_tv_menu")
+    folder("✦  MORE VIDEO", "more_video_menu")
+    folder("♥  MY LIBRARY", "library_menu")
+    folder("🌐  DISCOVER SOURCES", "internet_menu")
+    folder("⚙  ADD-ONS & SETTINGS", "addons_menu")
     finish()
+
+
+def movies_tv_menu():
+    choices = ["Movies", "TV Series"]
+    selected = D.select("AIRx — Movies & TV", choices)
+    if selected >= 0:
+        show([item for item in catalog() if item.get("category") == choices[selected]])
+
+
+def more_video_menu():
+    choices = ["Sports", "Documentaries", "Classic & Retro", "Kids & Family", "Music & Concerts"]
+    selected = D.select("AIRx — More Video", choices)
+    if selected >= 0:
+        show([item for item in catalog() if item.get("category") == choices[selected]])
+
+
+def library_menu():
+    choices = ["Favorites", "All Indexed Titles", "Refresh All Feeds"]
+    actions = ["favorites", "all", "refresh"]
+    selected = D.select("AIRx — My Library", choices)
+    if selected >= 0:
+        dispatch(actions[selected])
+
+
+def addons_menu():
+    choices = ["Installed Repositories", "Installed Video Add-ons",
+               "Available Video Add-ons", "Manage Media Sources",
+               "Install Repository ZIP from URL", "Install Repository ZIP from Device",
+               "Kodi Settings"]
+    actions = ["manage_repositories", "manage_addons", "available_addons",
+               "manage_sources", "repo_url", "repo_local", "settings"]
+    selected = D.select("AIRx — Add-ons & Settings", choices)
+    if selected >= 0:
+        dispatch(actions[selected])
+
+
+def live_tv():
+    items = [item for item in catalog() if item.get("category") == "Live TV"]
+    if not items:
+        D.ok("AIRx — Live TV", "No channels are indexed yet. Add an M3U/M3U8 playlist in Discover Sources, then Refresh All Feeds.")
+        return
+    countries = sorted({str(source.get("country") or "").strip()
+                        for item in items for source in item.get("sources", [])
+                        if str(source.get("country") or "").strip()}, key=str.casefold)
+    groups = sorted({str(source.get("genre") or "").strip()
+                     for item in items for source in item.get("sources", [])
+                     if str(source.get("genre") or "").strip()}, key=str.casefold)
+    choices = ["All Channels (" + str(len(items)) + ")"]
+    if countries:
+        choices.append("Filter by Country")
+    if groups:
+        choices.append("Filter by Group / Genre")
+    selected = D.select("AIRx — Live TV", choices)
+    if selected < 0:
+        return
+    if selected == 0:
+        show(items)
+    elif choices[selected] == "Filter by Country":
+        country = D.select("Choose a country", countries)
+        if country >= 0:
+            target = countries[country].casefold()
+            show([item for item in items if any(
+                str(source.get("country") or "").strip().casefold() == target
+                for source in item.get("sources", []))])
+    elif choices[selected] == "Filter by Group / Genre":
+        group = D.select("Choose a channel group", groups)
+        if group >= 0:
+            target = groups[group].casefold()
+            show([item for item in items if any(
+                str(source.get("genre") or "").strip().casefold() == target
+                for source in item.get("sources", []))])
+
 
 def setup():
     choices = ["Find compatible repositories across the internet",
                "Search GitHub manually",
                "Scan a website or repository index",
-               "Add an internet playlist or podcast feed",
-               "Manage internet sources",
+               "Add a Live TV playlist (M3U / M3U8)",
+               "Manage saved Live TV playlists",
                "Add public live TV directory",
-               "Find radio stations",
-               "Browse official Kodi add-ons",
+               "Browse official Kodi video add-ons",
                "Install repository ZIP from a URL",
                "Install repository ZIP from this device",
                "Manage installed repositories",
@@ -120,7 +181,7 @@ def setup():
                "Refresh all entertainment feeds"]
     actions = ["featured_repositories", "github_search", "scan_website",
                "add_internet_source", "manage_internet_sources", "add_public_tv",
-               "radio_search", "official_addons", "repo_url", "repo_local",
+               "official_addons", "repo_url", "repo_local",
                "manage_repositories", "manage_addons", "available_addons",
                "manage_sources", "refresh"]
     selected = D.select("AIRx — Get Watching", choices)
@@ -290,19 +351,18 @@ def local_zip():
 
 
 def internet_menu():
-    choices = ["Find repositories across GitHub, GitLab and Codeberg",
+    choices = ["Find compatible repositories automatically",
                "Scan an independent website / Kodi repository index",
-               "Add an M3U, PLS, XSPF or podcast feed",
-               "Manage saved internet sources",
-               "Add free public live TV playlist",
-               "Find internet radio stations",
-               "Browse official Kodi add-ons",
+               "Add a Live TV playlist (M3U / M3U8)",
+               "Manage saved Live TV playlists",
+               "Add free public Live TV directory",
+               "Browse official Kodi video add-ons",
                "Search GitHub manually",
                "Install repository ZIP from a URL"]
     actions = ["featured_repositories", "scan_website", "add_internet_source",
-               "manage_internet_sources", "add_public_tv", "radio_search",
-               "official_addons", "github_search", "repo_url"]
-    selected = D.select("AIRx — Internet Source Center", choices)
+               "manage_internet_sources", "add_public_tv", "official_addons",
+               "github_search", "repo_url"]
+    selected = D.select("AIRx — Discover Sources", choices)
     if selected >= 0:
         dispatch(actions[selected])
 
@@ -412,12 +472,12 @@ def _add_feed_url(url, name=None, rows=None, final_url=None):
 
 
 def add_internet_source():
-    url = D.input("Playlist or podcast feed URL", defaultt="https://")
+    url = D.input("Live TV M3U / M3U8 playlist URL", defaultt="https://")
     if not url:
         return
     try:
         rows, final_url = load_media_feed(url.strip())
-        name = D.input("Name this source", defaultt=urlsplit(final_url).hostname or "Internet feed")
+        name = D.input("Name this Live TV playlist", defaultt=urlsplit(final_url).hostname or "Live TV playlist")
         _add_feed_url(final_url, name, rows, final_url)
     except DiscoveryError as exc:
         D.ok("AIRx — Add Internet Source", str(exc)[:280])
@@ -438,12 +498,12 @@ def manage_internet_sources():
     data = read_cache()
     sources = _internet_sources(data)
     if not sources:
-        D.ok("AIRx", "No internet playlists or podcast feeds are saved yet. Add an M3U, PLS, XSPF or RSS feed first.")
+        D.ok("AIRx", "No Live TV playlists are saved yet. Add an M3U or M3U8 video playlist first.")
         return
     options = [str(item.get("name") or item["url"]) +
                ("  •  ON" if item.get("enabled", True) else "  •  OFF") +
                "  •  " + str(item.get("last_count", 0)) + " items" for item in sources]
-    selected = D.select("Saved internet sources", options)
+    selected = D.select("Saved Live TV playlists", options)
     if selected < 0:
         return
     item = sources[selected]
@@ -474,25 +534,6 @@ def manage_internet_sources():
             notify("Internet source removed")
     elif action == 3:
         D.ok("AIRx — Source URL", item["url"])
-
-
-def radio_search():
-    query = D.input("Find a radio station", defaultt="")
-    if not query:
-        return
-    try:
-        stations = search_radio_stations(query, 25)
-        if not stations:
-            D.ok("AIRx — Radio", "No matching stations were returned.")
-            return
-        options = [s["name"] + "  •  " + s["country"] + "  •  " + s["codec"] +
-                   ((" " + str(s["bitrate"]) + " kbps") if s["bitrate"] else "") for s in stations]
-        selected = D.select("Internet radio stations", options)
-        if selected >= 0:
-            station = stations[selected]
-            xbmc.Player().play(station["url"], xbmcgui.ListItem(label=station["name"]))
-    except DiscoveryError as exc:
-        D.ok("AIRx — Radio", str(exc)[:260])
 
 
 def official_addons():
@@ -699,9 +740,15 @@ def show(items):
     for item in items[:2000]:
         label = item["title"] + ((" (" + str(item["year"]) + ")") if item.get("year") else "")
         label += "   • " + str(len(item["sources"])) + " source(s)"
+        if item.get("category") == "Live TV":
+            source = item["sources"][0] if item.get("sources") else {}
+            details = [str(source.get("country") or "").strip(), str(source.get("genre") or "").strip()]
+            details = [value for value in details if value]
+            if details:
+                label += "   • " + " / ".join(details[:2])
         folder(label, "play_options", key=group_id(item))
     if not items:
-        notify("No indexed titles yet — install a video add-on and Refresh Feeds")
+        notify("No indexed video titles yet — add a video source and Refresh All Feeds")
     finish()
 
 def play_options(key):
@@ -755,8 +802,16 @@ def dispatch(action):
         manage_internet_sources()
     elif action == "add_public_tv":
         add_public_tv()
-    elif action == "radio_search":
-        radio_search()
+    elif action == "movies_tv_menu":
+        movies_tv_menu()
+    elif action == "more_video_menu":
+        more_video_menu()
+    elif action == "library_menu":
+        library_menu()
+    elif action == "addons_menu":
+        addons_menu()
+    elif action == "live_tv":
+        live_tv()
     elif action == "official_addons":
         official_addons()
     elif action == "github_search":
