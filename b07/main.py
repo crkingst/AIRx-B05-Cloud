@@ -122,7 +122,7 @@ def validate_repository_zip(path):
             candidates = []
             total_size = 0
             for member in members:
-                normalized = member.filename.replace("\\\\", "/")
+                normalized = member.filename.replace("\\", "/")
                 if normalized.startswith("/") or any(p == ".." for p in normalized.split("/")):
                     raise ValueError("ZIP contains an unsafe path.")
                 total_size += int(member.file_size or 0)
