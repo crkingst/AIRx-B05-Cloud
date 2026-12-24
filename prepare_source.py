@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.7 - powered by Kodi.", "VERSION_CODE":"21.3.7"}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.8 - powered by Kodi.", "VERSION_CODE":"21.3.8"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -250,6 +250,6 @@ def apply(src):
     for name,art in [('icon80x80.png','icon.png'),('Splash.png','airx_splash.webp'),('splash.jpg','airx_splash.webp')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Android identity, launcher label and seven-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
+    print('AIRx Android identity, launcher label and five-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)

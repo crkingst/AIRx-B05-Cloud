@@ -27,7 +27,7 @@ from github_manager import (GitHubError, search_repositories,
 from internet_discovery import (read_url, DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
                                 feed_id, load_media_feed, load_media_feed_details, validate_url)
-from epg_guide import load_xmltv, channel_programmes, now_next, format_clock
+from epg_guide import load_xmltv, channel_programmes, now_next, format_clock, combined_channel_programmes
 from unified_source import classify_input, guide_cells, website_zip_links
 from cable_mode import favorite_lineup
 from cable_remote import start_cable, clear_session, last_channel
@@ -91,15 +91,12 @@ def notify(message):
     D.notification("AIRx", message, xbmcgui.NOTIFICATION_INFO, 5000)
 
 def root():
-    folder("⌕  SEARCH EVERYTHING", "search")
-    folder("▣  LIVE TV", "live_tv")
-    folder("▶  MOVIES & TV", "movies_tv_menu")
-    folder("✦  MORE VIDEO", "more_video_menu")
-    folder("♥  MY LIBRARY", "library_menu")
-    folder("🌐  DISCOVER SOURCES", "internet_menu")
-    folder("⚙  ADD-ONS & SETTINGS", "addons_menu")
+    folder("AUTO SEARCH GITHUB", "auto_github")
+    folder("FAVORITES", "simple_favorites")
+    folder("QUICK SEARCH", "quick_search")
+    folder("M3U OR URL", "simple_source")
+    folder("TV GUIDE", "easy_guide")
     finish()
-
 
 def movies_tv_menu():
     choices = ["Movies", "TV Series"]
@@ -308,20 +305,8 @@ def clear_source_guide(ident):
 
 def _programmes_for_item(item, data=None):
     data = data if isinstance(data, dict) else read_cache()
-    epg_sources = data.get("_guide_view", {}) if "_guide_view" in data else read_guide_cache()
-    if not isinstance(epg_sources, dict):
-        return []
-    collected = {}
-    for source in item.get("sources", []):
-        epg = epg_sources.get(source.get("provider"))
-        if not epg or time.time() - epg.get("loaded_at", 0) > 48 * 3600:
-            continue
-        rows = channel_programmes(epg, source.get("tvg_id") or "",
-                                  source.get("tvg_name") or "", item.get("title") or "")
-        for row in rows:
-            collected[(row.get("start"), row.get("stop"), row.get("title"))] = row
-    return sorted(collected.values(), key=lambda row: row.get("start", 0))
-
+    guides = data.get("_guide_view") if "_guide_view" in data else read_guide_cache()
+    return combined_channel_programmes(guides or {}, item.get("sources", []), item.get("title", ""))
 
 def show_live_tv_guide(items):
     data = read_cache()
@@ -332,6 +317,7 @@ def show_live_tv_guide(items):
         finish()
         return
     rows = [(item, _programmes_for_item(item, data)) for item in items]
+    matched = sum(bool(programmes) for _, programmes in rows)
     from datetime import datetime
     class GuideWindow(xbmcgui.WindowDialog):
         def __init__(self):
@@ -362,7 +348,7 @@ def show_live_tv_guide(items):
             cell = (full-channel)//4
             rh = max(36,int(h*.095))
             slots = guide_cells([],self.start,4)
-            label(left,top,full,42,"AIRx TV GUIDE  |  "+datetime.fromtimestamp(self.start).strftime("%a %b %d")+"  |  "+str(len(rows))+" channels")
+            label(left,top,full,42,"AIRx TV GUIDE  |  "+datetime.fromtimestamp(self.start).strftime("%a %b %d")+"  |  "+str(matched)+"/"+str(len(rows))+" channels with listings")
             nav = [button(left+i*(full//5),top+48,full//5-5,45,t,a) for i,(t,a) in enumerate([
                 ("Earlier",("time",-7200)),("Later",("time",7200)),("Previous channels",("page",-1)),("Next channels",("page",1)),("Now",("now",0))])]
             y=top+100
@@ -1237,7 +1223,7 @@ def show(items):
         entry.addContextMenuItems(menu)
         xbmcplugin.addDirectoryItem(HANDLE, route("cable_watch" if item.get("category") == "Live TV" and key in favorites else "play_options", key=key), entry, True)
     if not items:
-        notify("No indexed video titles yet — add a video source and Refresh All Feeds")
+        notify("No indexed video titles yet — add a source using M3U OR URL")
     finish()
 
 def play_options(key):
@@ -1348,7 +1334,7 @@ def complete_source_install(details, before):
         D.ok("AIRx — Installation", "Installation not confirmed. Check Installed Repositories / Video Add-ons for dependency, compatibility or permission errors.")
         return
     if not details.get("repository", False):
-        show(index_selected_sources([ident]))
+        index_selected_sources([ident])
         return
     xbmc.executebuiltin("UpdateAddonRepos")
     monitor = xbmc.Monitor()
@@ -1373,14 +1359,10 @@ def complete_source_install(details, before):
         progress.close()
     if not candidates:
         D.ok("AIRx — Repository installed", "No newly available video add-ons were detected. The repository may already be indexed, still refreshing, or incompatible. Choose Available Video Add-ons or browse the installed repository.")
-        available_addons()
         return
     candidates = candidates[:100]
-    chosen = D.multiselect("Choose video add-ons from updated catalog", [str(a.get("name") or a.get("addonid")) + " — " + str(a.get("addonid")) for a in candidates])
-    if not chosen:
-        return
-    ids = [candidates[i]["addonid"] for i in chosen if 0 <= i < len(candidates) and re.fullmatch(r"plugin\.video\.[A-Za-z0-9._-]+", str(candidates[i].get("addonid") or ""))]
-    if not ids or not D.yesno("Install selected video add-ons?", "Only continue for publishers you trust and content you are authorized to access. Dependencies may also be installed."):
+    ids = list(dict.fromkeys(a["addonid"] for a in candidates if re.fullmatch(r"plugin\.video\.[A-Za-z0-9._-]+", str(a.get("addonid") or ""))))
+    if not ids or not D.yesno("Install and index newly available add-ons?", "\n".join(ids[:15]) + ("\n... and " + str(len(ids)-15) + " more" if len(ids)>15 else "") + "\n\nInstall these newly discovered packages and dependencies only if you trust all their publishers and have permission to access their content."):
         return
     installed = []
     for aid in ids:
@@ -1390,7 +1372,7 @@ def complete_source_install(details, before):
         else:
             D.ok("AIRx", aid + ": installation not confirmed.")
     if installed:
-        show(index_selected_sources(installed))
+        index_selected_sources(installed)
 
 
 def handle_source_url(value):
@@ -1398,9 +1380,9 @@ def handle_source_url(value):
         kind, value = classify_input(value)
         if kind == "playlist":
             rows, final_url, epg = load_media_feed_details(value)
-            if D.yesno("Add playlist?", str(len(rows)) + " channels found. Add this source to your library?"):
+            if D.yesno("Add playlist?", str(len(rows)) + " media entries found. Add all to your library?"):
                 _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
-                show([g for g in catalog() if g.get("category") == "Live TV"])
+                browse_everything()
         elif kind == "guide":
             data = read_cache()
             sources = _internet_sources(data)
@@ -1426,9 +1408,9 @@ def handle_source_url(value):
             raw, final, _ = read_url(value)
             if raw.lstrip().upper().startswith(b"#EXTM3U"):
                 rows, final_url, epg = load_media_feed_details(final)
-                if D.yesno("Add playlist?", str(len(rows)) + " channels found. Add this source?"):
+                if D.yesno("Add playlist?", str(len(rows)) + " media entries found. Add all to your library?"):
                     _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
-                    show([g for g in catalog() if g.get("category") == "Live TV"])
+                    browse_everything()
                 return
             links = website_zip_links(raw, final)
             if links:
@@ -1577,37 +1559,18 @@ def attach_discovered_guide(url, title):
 def import_hunter_playlist(item):
     rows, final_url, epg = load_media_feed_details(item["url"])
     counts = playlist_counts(rows)
-    options = []
-    if counts["us"]:
-        options.append("US-tagged live channels + all movie/series entries (" + str(counts["us"]) + " US channels)")
-        options.append("US-tagged + untagged live channels + all movie/series entries (" +
-                       str(counts["us"] + counts["untagged"]) + " live entries)")
-    else:
-        options.append("Include untagged channels + all movie/series entries (" +
-                       str(counts["untagged"]) + " untagged live entries; US not verified)")
-    options.append("Import every country and all media entries (" + str(counts["total"]) + " total)")
-    choice = D.select("Review playlist contents", options)
-    if choice < 0:
-        return
-    if choice == len(options) - 1:
-        chosen_rows, country_filter, include_untagged = rows, "", False
-    elif counts["us"] and choice == 0:
-        chosen_rows, country_filter, include_untagged = filter_us_rows(rows, False), "us", False
-    else:
-        chosen_rows, country_filter, include_untagged = filter_us_rows(rows, True), "us", True
+    chosen_rows = filter_us_rows(rows, True)
     if not chosen_rows:
-        D.ok("AIRx", "No entries matched that selection.")
+        D.ok("AIRx", "No US-tagged or untagged channels or video titles were found.")
         return
-    name = "GitHub: " + str(item.get("repo") or item.get("title") or "Discovered playlist")
-    if not D.yesno("Add discovered source?", str(len(chosen_rows)) + " entries will be added.\n" +
-                   str(counts["us"]) + " US-tagged channels; " +
-                   str(counts["untagged"]) + " channels without country metadata.\n" +
-                   "Country tags are supplied by the playlist publisher and are not independently verified."):
+    if not D.yesno("Add source and all matching content?",
+        str(item.get("repo") or item.get("title") or final_url) + "\n" +
+        str(len(chosen_rows)) + " entries: US-tagged and untagged live channels plus movies and series.\n"
+        "Unknown country tags are not verified. Continue only for authorized sources."):
         return
-    _add_feed_url(final_url, name=name, rows=chosen_rows, final_url=final_url, epg_url=epg,
-                  country_filter=country_filter, include_untagged=include_untagged)
-    show([g for g in catalog() if g.get("category") in ("Live TV", "Movies", "TV Series")])
-
+    _add_feed_url(final_url, name="GitHub: " + str(item.get("repo") or item.get("title") or "Playlist"),
+                  rows=chosen_rows, final_url=final_url, epg_url=epg,
+                  country_filter="us", include_untagged=True)
 
 def process_hunter_item(item):
     kind = item.get("kind")
@@ -1654,6 +1617,8 @@ def show_world_source_results(result):
             D.ok("AIRx — Source discovery", str(exc)[:260])
     if result.get("errors"):
         D.ok("AIRx — Scan notes", "\n".join(result["errors"][:6]))
+    if not FINISHED:
+        browse_everything()
 
 
 def world_source_hunter():
@@ -1707,8 +1672,114 @@ def world_source_hunter():
 
 
 
+
+def simple_favorites():
+    favorites = set(read_cache().get("_favorites", []))
+    items = [g for g in catalog() if group_id(g) in favorites]
+    if any(g.get("category") == "Live TV" for g in items):
+        folder("WATCH FAVORITES — CABLE MODE", "cable_watch")
+        folder("FAVORITES TV GUIDE", "favorite_guide")
+    folder("Browse all content", "browse_everything")
+    folder("Manage sources & settings", "advanced_sources")
+    show(items)
+
+
+def browse_everything():
+    folder("LIVE TV", "live_tv")
+    folder("MOVIES", "category", name="Movies")
+    folder("TV SERIES", "category", name="TV Series")
+    folder("MORE VIDEO", "more_video_menu")
+    folder("ALL INDEXED TITLES", "all")
+    finish()
+
+
+def advanced_sources():
+    choices = ["Manage playlists", "Installed add-ons & settings", "Refresh all sources",
+               "Other discovery options", "Saved GitHub discoveries", "Refresh TV guide"]
+    selected = D.select("AIRx — Manage Sources", choices)
+    if selected >= 0:
+        dispatch(["manage_internet_sources", "addons_menu", "refresh", "internet_menu",
+                  "world_source_hunter", "refresh_guide"][selected])
+
+
+def quick_search():
+    query = D.input("Quick Search — movie, series, channel (empty = browse all)")
+    if not query or not query.strip():
+        browse_everything()
+        return
+    kind, value = classify_input(query)
+    if kind != "title":
+        handle_source_url(value)
+        return
+    show(search(catalog(), value))
+
+
+def simple_source():
+    value = D.input("Enter M3U, website, GitHub, ZIP or XMLTV URL")
+    if value and value.strip():
+        handle_source_url(value)
+
+
+def easy_guide():
+    items = [g for g in catalog() if g.get("category") == "Live TV"]
+    if not items:
+        D.ok("AIRx — TV Guide", "No channels yet. Add a source using M3U OR URL or AUTO SEARCH GITHUB.")
+        return
+    data = read_cache()
+    guides = read_guide_cache()
+    # Only refresh stale configured schedules, not the entire media library.
+    due = [s for s in _internet_sources(data) if s.get("enabled", True) and
+           s.get("epg_url") and time.time() - guides.get(s["id"], {}).get("loaded_at", 0) > 6*3600]
+    if due:
+        progress = xbmcgui.DialogProgress()
+        progress.create("AIRx — TV Guide", "Updating programme schedules")
+        try:
+            for i, source in enumerate(due):
+                if progress.iscanceled():
+                    break
+                progress.update(int(100*i/max(1,len(due))), str(source.get("name") or "TV guide"))
+                _refresh_source_guide(data, source)
+            write_cache(data)
+        finally:
+            progress.close()
+    show_live_tv_guide(items)
+
+
+def auto_github():
+    # One press scans the next public repository-search page across all categories.
+    data = read_cache()
+    page = int(data.get("_world_source_hunter_page", 0) or 0) % 10 + 1
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — Auto Search GitHub", "Finding public source files...")
+    monitor = xbmc.Monitor()
+    try:
+        result = scan_github_sources("all", page=page, max_repos=18, max_results=120,
+             progress=lambda pct, msg: progress.update(pct, msg),
+             cancelled=lambda: progress.iscanceled() or monitor.abortRequested())
+    finally:
+        progress.close()
+    data["_world_source_hunter_page"] = page
+    data["_world_source_hunter"] = result
+    write_cache(data)
+    show_world_source_results(result)
+
+
 def dispatch(action):
-    if action == "setup":
+    if action == "auto_github":
+        auto_github()
+    elif action == "simple_favorites":
+        simple_favorites()
+    elif action == "quick_search":
+        quick_search()
+    elif action == "simple_source":
+        simple_source()
+    elif action == "easy_guide":
+        easy_guide()
+    elif action == "browse_everything":
+        browse_everything()
+    elif action == "advanced_sources":
+        advanced_sources()
+    elif action == "setup":
         setup()
     elif action == "internet_menu":
         internet_menu()

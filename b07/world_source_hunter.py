@@ -208,13 +208,15 @@ def _candidate(kind, repo, path, url, description="", stars=0, branch="", addon_
         "region": region_hint(repo, description, path),
     }
 
-def scan_github_sources(categories="all", page=1, max_repos=MAX_REPOS, max_results=MAX_RESULTS, progress=None):
+def scan_github_sources(categories="all", page=1, max_repos=MAX_REPOS, max_results=MAX_RESULTS, progress=None, cancelled=lambda: False):
     """Search several GitHub repo indexes, then inspect candidate repository trees."""
     queries = queries_for(categories)
     page = max(1, min(int(page or 1), 10))
     repos = {}
     errors = []
     for index, query in enumerate(queries):
+        if cancelled():
+            break
         params = urlencode({"q": query, "sort": "updated", "order": "desc",
                             "per_page": 30, "page": page})
         try:
@@ -244,6 +246,8 @@ def scan_github_sources(categories="all", page=1, max_repos=MAX_REPOS, max_resul
     results = list(SEED_SOURCES) if "us_live_tv" in categories or categories == "all" else []
     scanned = 0
     for index, repo in enumerate(selected):
+        if cancelled():
+            break
         full_name, branch = repo["full_name"], repo["branch"]
         try:
             payload = _json_request(API + "/repos/" + full_name + "/git/trees/" + quote(branch, safe="/") + "?recursive=1")

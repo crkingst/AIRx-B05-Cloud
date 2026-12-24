@@ -149,3 +149,36 @@ def now_next(programmes, now=None):
 
 def format_clock(timestamp):
     return datetime.fromtimestamp(int(timestamp)).astimezone().strftime("%I:%M %p").lstrip("0")
+
+
+def combined_channel_programmes(guides, sources, title, now=None):
+    """Prefer source-specific listings, then exact channel ID in any active guide.
+    Cross-source names are accepted only if their match is unambiguous.
+    """
+    now = time.time() if now is None else now
+    active = {key: guide for key,guide in guides.items()
+              if isinstance(guide,dict) and 0 <= now-guide.get("loaded_at",0) <= 48*3600}
+    for source in sources:
+        guide = active.get(source.get("provider"))
+        if guide:
+            rows = channel_programmes(guide, source.get("tvg_id",""),source.get("tvg_name",""),title)
+            if rows:
+                return rows
+    for source in sources:
+        ident = normalized(source.get("tvg_id"))
+        if ident:
+            matches = [g.get("programmes",{}).get(ident) for g in active.values()]
+            matches = [r for r in matches if r]
+            if matches:
+                return max(matches,key=len)
+    names = {normalized(title)} | {normalized(s.get("tvg_name")) for s in sources}
+    names.discard("")
+    matches = {}
+    for guide in active.values():
+        for name in names:
+            ident = guide.get("name_index",{}).get(name)
+            if ident and guide.get("programmes",{}).get(ident):
+                matches.setdefault(ident,[]).append(guide["programmes"][ident])
+    if len(matches)==1:
+        return max(next(iter(matches.values())),key=len)
+    return []
