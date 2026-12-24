@@ -23,7 +23,10 @@ def replace_art(path, art):
     with Image.open(art) as new:
         new=ImageOps.contain(new.convert('RGBA'),size,getattr(Image,"Resampling",Image).LANCZOS)
         bg=Image.new('RGBA',size,(7,20,35,255)); bg.alpha_composite(new,((size[0]-new.width)//2,(size[1]-new.height)//2))
-        bg.save(path)
+        if path.suffix.lower() in ('.jpg','.jpeg'):
+            bg.convert('RGB').save(path,quality=94)
+        else:
+            bg.save(path)
 
 def disable_remote_event_server(src):
     """Avoid EventServer port conflicts on Fire TV; local IR/CEC/ADB controls are unaffected."""
