@@ -5,9 +5,9 @@ from smartlibrary import source_allowed
 ADDON_ID = "plugin.video.airxelite"
 MAX_PROVIDERS = 20
 MAX_ROWS = 500
-MAX_INDEX_ITEMS = 1200
-MAX_INDEX_DIRS = 60
-MAX_INDEX_DEPTH = 4
+MAX_INDEX_ITEMS = 2400
+MAX_INDEX_DIRS = 120
+MAX_INDEX_DEPTH = 7
 PROPERTIES = ["title", "year", "genre", "showtitle", "season", "episode",
               "uniqueid", "imdbnumber", "thumbnail"]
 

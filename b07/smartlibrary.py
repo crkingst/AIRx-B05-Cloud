@@ -139,7 +139,7 @@ def search(groups, query):
     terms = normalized(query).split()
     return [g for g in groups if all(t in normalized(
         g["title"] + " " + g.get("category", "") + " " +
-        " ".join(str(s.get(k, "")) for s in g.get("sources", []) for k in ("section", "genre", "country", "tvg_id"))) for t in terms)]
+        " ".join(str(s.get(k, "")) for s in g.get("sources", []) for k in ("section", "genre", "country", "tvg_id", "showtitle", "tvshowtitle"))) for t in terms)]
 
 def group_id(group):
     return hashlib.sha256(json.dumps(group["key"], ensure_ascii=False).encode("utf-8")).hexdigest()

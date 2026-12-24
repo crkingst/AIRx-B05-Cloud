@@ -24,10 +24,11 @@ from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_ad
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
-from internet_discovery import (DiscoveryError, search_external_repositories,
+from internet_discovery import (read_url, DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
                                 feed_id, load_media_feed, load_media_feed_details, validate_url)
 from epg_guide import load_xmltv, channel_programmes, now_next, format_clock
+from unified_source import classify_input, guide_cells, website_zip_links
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
 
 BASE = sys.argv[0]
@@ -146,7 +147,7 @@ def live_tv():
         finish()
         return
     if selected == 0:
-        browse_live_channels(items, guide=True)
+        show_live_tv_guide(items)
     elif selected == 1:
         local_tv(items)
     elif selected == 2:
@@ -322,40 +323,100 @@ def show_live_tv_guide(items):
     data = read_cache()
     data["_guide_view"] = read_guide_cache()
     items = sorted_channels(items)
-    # Bound the displayed list for older 32-bit TVs; filters expose smaller groups.
-    visible = items[:2000]
-    view = favorite_view(visible)
-    guide_rows = [(item, _programmes_for_item(item, data)) for item in visible]
-    if not any(rows for _, rows in guide_rows):
-        D.ok("AIRx — TV Guide",
-             "No current guide data for this selection. Refresh all feeds and guides under Manage Sources; channels are still available below.")
-    folder("★  SELECT MULTIPLE FAVORITES", "bulk_favorites", view=view)
-    for item, programmes in guide_rows:
-        current, upcoming = now_next(programmes)
-        now_label = ("NOW  " + format_clock(current["start"]) + "–" +
-                     format_clock(current["stop"]) + "  " + current["title"]) if current else "NO CURRENT LISTING"
-        next_label = ("NEXT  " + format_clock(upcoming["start"]) + "  " +
-                      upcoming["title"]) if upcoming else "NO UPCOMING LISTING"
-        label = item["title"] + "   •   " + now_label + "   •   " + next_label
-        entry = xbmcgui.ListItem(label=label)
-        source = item.get("sources", [{}])[0]
-        logo = source.get("thumbnail") or ""
-        if logo:
-            entry.setArt({"thumb": logo, "icon": logo, "poster": logo})
-        plot = current.get("desc", "") if current else "Programme information is unavailable."
-        if upcoming:
-            plot += ("\n\nNext: " + upcoming["title"] + " (" +
-                     format_clock(upcoming["start"]) + "–" +
-                     format_clock(upcoming["stop"]) + ")")
-        entry.setInfo("video", {"title": item["title"], "plot": plot})
-        entry.addContextMenuItems([
-            ("AIRx — View full channel schedule",
-             "RunPlugin(" + route("channel_schedule_context", key=group_id(item)) + ")"),
-            ("AIRx — Select multiple favorites",
-             "RunPlugin(" + route("bulk_favorites_context", view=view,
-                                   initial=group_id(item)) + ")"),
-        ])
-        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, True)
+    if not items:
+        D.ok("AIRx — TV Guide", "No channels are indexed.")
+        finish()
+        return
+    rows = [(item, _programmes_for_item(item, data)) for item in items]
+    from datetime import datetime
+    class GuideWindow(xbmcgui.WindowDialog):
+        def __init__(self):
+            self.page = 0
+            self.start = int(time.time()) // 1800 * 1800
+            self.controls = []
+            self.actions = {}
+            self.draw()
+        def draw(self):
+            for c in self.controls:
+                self.removeControl(c)
+            self.controls = []
+            self.actions = {}
+            w, h = self.getWidth(), self.getHeight()
+            def add(c):
+                self.addControl(c)
+                self.controls.append(c)
+                return c
+            def label(x,y,width,height,text):
+                return add(xbmcgui.ControlLabel(x,y,width,height,text,font="font20",textColor="FFF0F6FF"))
+            def button(x,y,width,height,text,action):
+                c=add(xbmcgui.ControlButton(x,y,width,height,text,font="font20"))
+                self.actions[c.getId()] = action
+                return c
+            left, top = int(w*.045), int(h*.07)
+            full = int(w*.91)
+            channel = int(full*.26)
+            cell = (full-channel)//4
+            rh = max(36,int(h*.095))
+            slots = guide_cells([],self.start,4)
+            label(left,top,full,42,"AIRx TV GUIDE  |  "+datetime.fromtimestamp(self.start).strftime("%a %b %d")+"  |  "+str(len(rows))+" channels")
+            nav = [button(left+i*(full//5),top+48,full//5-5,45,t,a) for i,(t,a) in enumerate([
+                ("Earlier",("time",-7200)),("Later",("time",7200)),("Previous channels",("page",-1)),("Next channels",("page",1)),("Now",("now",0))])]
+            y=top+100
+            label(left,y,channel,40,"CHANNEL")
+            for i,slot in enumerate(slots):
+                label(left+channel+i*cell,y,cell,40,format_clock(slot["start"]))
+            matrix=[]
+            for r,(item,programmes) in enumerate(rows[self.page*6:self.page*6+6]):
+                yy=y+40+r*rh
+                line=[button(left,yy,channel-4,rh-4,item["title"][:32],("channel",item))]
+                for i,slot in enumerate(guide_cells(programmes,self.start,4)):
+                    p=slot["programme"]
+                    title=p["title"] if p else "No listing"
+                    line.append(button(left+channel+i*cell,yy,cell-4,rh-4,title[:30],("programme",(item,p))))
+                matrix.append(line)
+            for row in [nav]+matrix:
+                for i,c in enumerate(row):
+                    c.controlLeft(row[max(0,i-1)])
+                    c.controlRight(row[min(len(row)-1,i+1)])
+            for r,row in enumerate(matrix):
+                for i,c in enumerate(row):
+                    c.controlUp((matrix[r-1] if r else nav)[i])
+                    c.controlDown((matrix[r+1] if r+1<len(matrix) else row)[i])
+            if matrix:
+                for i,c in enumerate(nav):
+                    c.controlDown(matrix[0][i])
+            label(left,y+40+6*rh,full,38,"Page "+str(self.page+1)+"/"+str((len(rows)+5)//6)+"   |   Select programme for details; select channel to watch.")
+            self.setFocus(nav[1] if not matrix else matrix[0][0])
+        def onAction(self, action):
+            if action.getId() in (9,10,92):
+                self.close()
+        def onControl(self, control):
+            kind,value=self.actions.get(control.getId(),("",None))
+            if kind=="time":
+                now=int(time.time())//1800*1800
+                self.start=max(now-10800,min(now+46*3600,self.start+value))
+                self.draw()
+            elif kind=="page":
+                self.page=max(0,min((len(rows)-1)//6,self.page+value))
+                self.draw()
+            elif kind=="now":
+                self.start=int(time.time())//1800*1800
+                self.draw()
+            elif kind=="channel":
+                play_options(group_id(value))
+            elif kind=="programme":
+                item,p=value
+                if p:
+                    D.ok(item["title"]+" — "+p["title"],format_clock(p["start"])+" – "+format_clock(p["stop"])+"\n"+(p.get("desc") or "No programme description available."))
+                else:
+                    D.ok(item["title"],"No schedule data for this time. The channel may still be available to watch.")
+    try:
+        guide=GuideWindow()
+        guide.doModal()
+    except Exception as exc:
+        D.ok("AIRx — TV Guide", "Grid unavailable: "+str(exc)[:160])
+        for item, programmes in rows[:2000]:
+            folder(item["title"], "channel_schedule", key=group_id(item))
     finish()
 
 
@@ -513,31 +574,35 @@ def validate_repository_zip(path):
                 raise ValueError("ZIP integrity check failed.")
             for manifest_path in candidates:
                 parent = manifest_path.rsplit("/", 1)[0] if "/" in manifest_path else ""
-                if not parent or "/" in parent or not parent.startswith("repository."):
+                if not parent or "/" in parent:
                     continue
                 root = ET.fromstring(archive.read(manifest_path))
                 addon_id = root.attrib.get("id", "")
-                if not re.fullmatch(r"repository\.[A-Za-z0-9._-]+", addon_id):
+                if not re.fullmatch(r"(?:repository|plugin\.video)\.[A-Za-z0-9._-]+", addon_id):
                     continue
-                if root.find("extension[@point='xbmc.addon.repository']") is None:
+                repository = root.find("extension[@point='xbmc.addon.repository']") is not None
+                plugin = root.find("extension[@point='xbmc.python.pluginsource']")
+                video = plugin is not None and "video" in (plugin.findtext("provides") or "").split()
+                if not (repository or video) or (repository != addon_id.startswith("repository.")):
                     continue
                 if parent and parent.split("/")[-1] != addon_id:
                     continue
                 return {"addon_id": addon_id, "name": root.attrib.get("name", addon_id),
-                        "version": root.attrib.get("version", "unknown")}
+                        "version": root.attrib.get("version", "unknown"), "repository": repository}
     except (OSError, zipfile.BadZipFile, ET.ParseError) as exc:
         raise ValueError("Could not read a valid Kodi repository ZIP: " + str(exc)[:180])
-    raise ValueError("ZIP does not contain a correctly structured Kodi repository add-on.")
+    raise ValueError("ZIP does not contain a correctly structured Kodi repository or video add-on.")
 
 def install_prepared_repository(path, description):
     details = validate_repository_zip(path)
-    if not D.yesno("Install this repository?",
+    if not D.yesno("Install this source?",
                    description + "\n\n" + details["name"] + "\n" +
                    details["addon_id"] + "  •  v" + details["version"] +
                    "\n\nRepository add-ons can install and run third-party code. Only continue if you trust this publisher."):
         return
+    before = available_ids() if details["repository"] else set()
     safe_install_command(path)
-    D.ok("AIRx", "Installation requested. Check Kodi's installation notification, then Installed Repositories.")
+    complete_source_install(details, before)
 
 def install_github_repository(full_name):
     info = inspect_repository(full_name)
@@ -549,8 +614,9 @@ def install_github_repository(full_name):
                    "\n\nThis downloads and installs third-party code. Install only if you trust the repository owner."):
         return
     path = package_repository(info, DOWNLOADS)
+    before = available_ids()
     safe_install_command(path)
-    D.ok("AIRx", "Installation requested. Check Kodi's installation notification before refreshing repositories.")
+    complete_source_install(dict(info, repository=True), before)
 
 def github_search():
     query = D.input("Search GitHub for Kodi repositories", type=xbmcgui.INPUT_ALPHANUM)
@@ -583,17 +649,7 @@ def url_keyboard():
             D.ok("AIRx", "For repository downloads, enter an HTTPS address.")
             return
         value = "https://" + value.lstrip("/")
-    if urlsplit(value).path.lower().endswith(".zip"):
-        download_and_install(value)
-        return
-    github_repo = parse_repository_url(value)
-    if github_repo:
-        try:
-            install_github_repository(github_repo)
-        except GitHubError as exc:
-            D.ok("AIRx — GitHub", str(exc))
-        return
-    download_and_install(value)
+    handle_source_url(value)
 
 def download_and_install(value):
     parsed = urlsplit(value)
@@ -768,7 +824,10 @@ def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None):
     data["_internet_sources"] = sources
     data[ident] = rows
     write_cache(data)
-    guide_note = " with automatic TV guide" if guide_url else ""
+    if guide_url:
+        _refresh_source_guide(data, item)
+        write_cache(data)
+    guide_note = " with automatic TV guide" if guide_url and not item.get("epg_error") else ""
     notify("Added " + label[:45] + " — " + str(len(rows)) + " channels" + guide_note)
     return len(rows)
 
@@ -933,7 +992,7 @@ def available_addons():
                    "\n\nThis installs third-party code from an enabled repository. Continue only if you trust that repository and add-on publisher."):
         return
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
-    D.ok("AIRx", "Kodi has started the add-on installation. After it finishes, choose Refresh All Entertainment Feeds.")
+    complete_source_install({"addon_id": addon_id, "name": name, "repository": False}, set())
 
 def manage_addons():
     try:
@@ -996,8 +1055,6 @@ def refresh():
     data = read_cache()
     sources = [source for source in _internet_sources(data) if source.get("enabled", True)]
     ids = list(enabled)
-    if len(ids) > MAX_PROVIDERS:
-        ids = ids[:MAX_PROVIDERS]
     if not ids and not sources:
         D.ok("AIRx", "No enabled video add-ons or saved internet feeds were found. Add a repository or playlist first.")
         return
@@ -1011,6 +1068,7 @@ def refresh():
     progress.create("AIRx — Refreshing Library", "Preparing source scan...")
     done = 0
     failed = 0
+    failures = []
     total_items = 0
     epg_updated = 0
     epg_failed = 0
@@ -1046,8 +1104,9 @@ def refresh():
                 data[ident] = rows
                 total_items += len(rows)
                 done += 1
-            except Exception:
+            except Exception as exc:
                 failed += 1
+                failures.append(str(label)[:60] + ": " + str(exc)[:120])
         data["_internet_sources"] = _internet_sources(data)
         write_cache(data)
     except Exception as exc:
@@ -1058,7 +1117,7 @@ def refresh():
          "Sources scanned: " + str(done) + "\nPlayable entries indexed: " +
          str(total_items) + "\nSources unavailable: " + str(failed) +
          "\nTV guides updated: " + str(epg_updated) +
-         "\nTV guides unavailable: " + str(epg_failed) +
+         "\nTV guides unavailable: " + str(epg_failed) + ("\n\n" + "\n".join(failures[:8]) if failures else "") +
          "\n\nSome providers limit what they expose. Streams may be region-restricted or unavailable.")
 
 def catalog():
@@ -1216,6 +1275,195 @@ def play_options(key):
         return
     xbmc.Player().play(path)
 
+
+def available_ids():
+    try:
+        return {a.get("addonid") for a in available_video_addons(EXEC)}
+    except Exception:
+        return set()
+
+
+def wait_for_source(ident, repository=False, seconds=45):
+    monitor = xbmc.Monitor()
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — Installing source", "Waiting for Kodi to finish installation...")
+    try:
+        for tick in range(seconds):
+            if progress.iscanceled() or monitor.abortRequested():
+                return False
+            try:
+                if repository:
+                    ready = any(a.get("addonid") == ident and a.get("enabled") for a in repositories(EXEC))
+                else:
+                    ready = ident in providers(EXEC)
+                if ready:
+                    return True
+            except Exception:
+                pass
+            progress.update(int(100*tick/max(1, seconds)), "Waiting for " + ident)
+            if monitor.waitForAbort(1):
+                return False
+        return False
+    finally:
+        progress.close()
+
+
+def index_selected_sources(ids):
+    data = read_cache()
+    monitor = xbmc.Monitor()
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — Updating combined library", "Reading accessible video listings...")
+    errors = []
+    try:
+        for i, ident in enumerate(ids):
+            if progress.iscanceled() or monitor.abortRequested():
+                break
+            progress.update(int(i*100/max(1,len(ids))), str(ident))
+            try:
+                rows = index_provider(EXEC, ident, lambda: progress.iscanceled() or monitor.abortRequested())
+                if rows is None:
+                    break
+                if not rows:
+                    errors.append(ident + ": no playable listings exposed")
+                    continue
+                data[ident] = rows
+                write_cache(data)
+            except Exception as exc:
+                errors.append(ident + ": " + str(exc)[:120])
+    finally:
+        progress.close()
+    if errors:
+        D.ok("AIRx — Source results", "\n".join(errors[:8]))
+    return catalog()
+
+
+def complete_source_install(details, before):
+    ident = details["addon_id"]
+    if not wait_for_source(ident, details.get("repository", False)):
+        D.ok("AIRx — Installation", "Installation not confirmed. Check Installed Repositories / Video Add-ons for dependency, compatibility or permission errors.")
+        return
+    if not details.get("repository", False):
+        show(index_selected_sources([ident]))
+        return
+    xbmc.executebuiltin("UpdateAddonRepos")
+    monitor = xbmc.Monitor()
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — Discovering add-ons", "Reading repository catalog...")
+    candidates = []
+    try:
+        for tick in range(30):
+            if progress.iscanceled() or monitor.abortRequested():
+                return
+            try:
+                available = available_video_addons(EXEC)
+                candidates = [a for a in available if a.get("addonid") not in before and not a.get("broken")]
+                if candidates:
+                    break
+            except Exception:
+                pass
+            progress.update(int(tick*100/30), "Waiting for repository catalog")
+            if monitor.waitForAbort(1):
+                return
+    finally:
+        progress.close()
+    if not candidates:
+        D.ok("AIRx — Repository installed", "No newly available video add-ons were detected. The repository may already be indexed, still refreshing, or incompatible. Choose Available Video Add-ons or browse the installed repository.")
+        available_addons()
+        return
+    candidates = candidates[:100]
+    chosen = D.multiselect("Choose video add-ons from updated catalog", [str(a.get("name") or a.get("addonid")) + " — " + str(a.get("addonid")) for a in candidates])
+    if not chosen:
+        return
+    ids = [candidates[i]["addonid"] for i in chosen if 0 <= i < len(candidates) and re.fullmatch(r"plugin\.video\.[A-Za-z0-9._-]+", str(candidates[i].get("addonid") or ""))]
+    if not ids or not D.yesno("Install selected video add-ons?", "Only continue for publishers you trust and content you are authorized to access. Dependencies may also be installed."):
+        return
+    installed = []
+    for aid in ids:
+        xbmc.executebuiltin("InstallAddon(" + aid + ")")
+        if wait_for_source(aid):
+            installed.append(aid)
+        else:
+            D.ok("AIRx", aid + ": installation not confirmed.")
+    if installed:
+        show(index_selected_sources(installed))
+
+
+def handle_source_url(value):
+    try:
+        kind, value = classify_input(value)
+        if kind == "playlist":
+            rows, final_url, epg = load_media_feed_details(value)
+            if D.yesno("Add playlist?", str(len(rows)) + " channels found. Add this source to your library?"):
+                _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
+                show([g for g in catalog() if g.get("category") == "Live TV"])
+        elif kind == "guide":
+            data = read_cache()
+            sources = _internet_sources(data)
+            if not sources:
+                D.ok("AIRx", "Add a channel playlist before attaching a TV guide.")
+                return
+            i = D.select("Attach XMLTV guide to playlist", [s.get("name") or s["url"] for s in sources])
+            if i >= 0:
+                sources[i]["epg_url"] = value
+                sources[i]["epg_manual"] = True
+                data["_internet_sources"] = sources
+                ok = _refresh_source_guide(data, sources[i])
+                write_cache(data)
+                if not ok:
+                    D.ok("AIRx", sources[i].get("epg_error") or "Guide unavailable.")
+                else:
+                    show_live_tv_guide([g for g in catalog() if g.get("category") == "Live TV"])
+        elif kind == "zip":
+            download_and_install(value)
+        elif kind == "github":
+            install_github_repository(parse_repository_url(value))
+        elif kind == "website":
+            raw, final, _ = read_url(value)
+            if raw.lstrip().upper().startswith(b"#EXTM3U"):
+                rows, final_url, epg = load_media_feed_details(final)
+                if D.yesno("Add playlist?", str(len(rows)) + " channels found. Add this source?"):
+                    _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
+                    show([g for g in catalog() if g.get("category") == "Live TV"])
+                return
+            links = website_zip_links(raw, final)
+            if links:
+                i = 0 if len(links) == 1 else D.select("Select source ZIP", [urlsplit(u).path.rsplit("/",1)[-1] for u in links])
+                if i >= 0:
+                    download_and_install(links[i])
+                return
+            found = inspect_website(final)
+            i = 0 if len(found) == 1 else D.select("Choose compatible source", [a.get("name") or a["addon_id"] for a in found])
+            if i >= 0:
+                download_and_install(found[i]["zip_url"])
+        else:
+            D.ok("AIRx", "Enter a title or a supported source URL.")
+    except Exception as exc:
+        D.ok("AIRx — Source discovery", str(exc)[:300])
+
+
+def universal_search():
+    query = D.input("Search movies, series, channels or enter a source URL")
+    if not query or not query.strip():
+        return
+    try:
+        kind, value = classify_input(query)
+    except ValueError as exc:
+        D.ok("AIRx", str(exc))
+        return
+    if kind != "title":
+        handle_source_url(value)
+        return
+    items = search(catalog(), value)
+    if not items:
+        try:
+            enabled = list(providers(EXEC))
+        except Exception:
+            enabled = []
+        if enabled and D.yesno("No indexed matches", "Refresh accessible listings from all enabled video add-ons now?"):
+            items = search(index_selected_sources(enabled), value)
+    show(items)
+
+
 def dispatch(action):
     if action == "setup":
         setup()
@@ -1266,9 +1514,7 @@ def dispatch(action):
     elif action == "refresh":
         refresh()
     elif action == "search":
-        query = D.input("Search all indexed titles")
-        if query:
-            show(search(catalog(), query))
+        universal_search()
     elif action == "all":
         show(catalog())
     elif action == "category":
