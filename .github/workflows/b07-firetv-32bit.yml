@@ -1,7 +1,7 @@
-name: AIRx B07.5 Toshiba 32V35U Fire TV ARMv7
+name: AIRx B07.6 Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b075-unified-search-guide]
+    branches: [b076-cable-smart-search]
     paths:
       - '.github/workflows/b07-firetv-32bit.yml'
       - 'build_firetv_b07.sh'
@@ -16,11 +16,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b075-toshiba-firetv-armv7-latest
+  group: airx-b076-toshiba-firetv-armv7-latest
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b075-unified-search-guide' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b076-cable-smart-search' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -30,18 +30,18 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: airx-b072-firetv-debug-keystore-v1
-      - name: Run unified search, TV guide and catalog regression tests
+      - name: Run cable mode, smart search, TV guide and catalog regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
-        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py tests/verify_firetv_apk.py
-      - name: Build native 32-bit ARMv7 AIRx B07.5 Fire TV APK
+        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py b07/cable_mode.py b07/cable_remote.py tests/verify_firetv_apk.py
+      - name: Build native 32-bit ARMv7 AIRx B07.6 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
       - name: Upload Toshiba Fire TV test package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B07.5-Toshiba-32V35U-FireTV-ARMv7
+          name: AIRx-B07.6-Toshiba-32V35U-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -53,7 +53,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B07.5-Toshiba-FireTV-Build-Log
+          name: AIRx-B07.6-Toshiba-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.5' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.6' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.5' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.6' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -121,3 +121,7 @@ print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device 
 
 check('universal_search()' in main and 'unified_source.py' in prep, 'unified source entry is packaged and wired')
 check('GuideWindow(xbmcgui.WindowDialog)' in main and 'guide_cells(programmes' in main, 'time-aligned remote guide is wired')
+
+check('patch_cable_keymaps(src)' in prep and 'cable_remote.py' in prep,'fullscreen remote bindings and cable scripts are bundled')
+check('SMART SEARCH' in main and 'discover_internet_sources()' in main,'smart search includes internet source discovery')
+check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key)' in main,'favorite-channel cable playback is wired')

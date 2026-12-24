@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.5 - powered by Kodi.", "VERSION_CODE":"21.3.5"}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.6 - powered by Kodi.", "VERSION_CODE":"21.3.6"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -76,7 +76,7 @@ def install_elite_addon(src):
     addon='plugin.video.airxelite'
     dest=src/'addons'/addon
     dest.mkdir(parents=True,exist_ok=True)
-    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py']:
+    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py','cable_mode.py','cable_remote.py']:
         shutil.copyfile(HERE/'b07'/name,dest/name)
     manifest=src/'system/addon-manifest.xml'
     original=manifest.read_text(encoding='utf-8')
@@ -194,12 +194,45 @@ def patch_native_installer(src):
     if old not in text: raise ValueError('Unexpected Kodi ZIP builtin')
     p.write_text(text.replace(old,'CGUIWindowAddonBrowser::InstallFromZip(params.empty() ? std::string{} : params[0]);'),encoding='utf-8')
 
+
+def patch_cable_keymaps(src):
+    """Keep normal Kodi playback controls via fallback unless a favorite playlist is active."""
+    maps = {
+        "keyboard.xml": {"up": ("ChapterOrBigStepForward","next"), "down": ("ChapterOrBigStepBack","prev"),
+                         "pageup": ("SkipNext","ch_next"), "pagedown": ("SkipPrevious","ch_prev"),
+                         "i": ("Info","info"), "backspace": ("Fullscreen","fullscreen"),
+                         "browser_back": ("Fullscreen","fullscreen")},
+        "remote.xml": {"up": ("ChapterOrBigStepForward","next"), "down": ("ChapterOrBigStepBack","prev"),
+                       "pageplus": ("SkipNext","ch_next"), "pageminus": ("SkipPrevious","ch_prev"),
+                       "info": ("Info","info"), "back": ("Back","back"), "guide": ("ActivateWindow(TVGuide)","guide")}
+    }
+    for name, bindings in maps.items():
+        path = src/"system"/"keymaps"/name
+        original = path.read_text(encoding="utf-8")
+        match = re.search(r"<FullscreenVideo>.*?</FullscreenVideo>",original,re.S)
+        if not match:
+            raise ValueError("Missing FullscreenVideo mapping in "+name)
+        section = match.group()
+        for key,(old,action) in bindings.items():
+            needle = "<"+key+">"+old+"</"+key+">"
+            replacement = "<"+key+">RunScript(special://xbmc/addons/plugin.video.airxelite/cable_remote.py,"+action+")</"+key+">"
+            if replacement in section:
+                continue
+            if section.count(needle)!=1:
+                raise ValueError("Unexpected fullscreen binding "+name+":"+key)
+            section=section.replace(needle,replacement)
+        updated=original[:match.start()]+section+original[match.end():]
+        ET.fromstring(updated)
+        path.write_text(updated,encoding="utf-8")
+
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
         if not p.is_file(): raise FileNotFoundError(p)
     render_splash(HERE/'branding/airx_splash.webp')
     patch_native_installer(src)
+    patch_cable_keymaps(src)
     patch_every_launch_logo(src)
     patch_version(version)
     enable_unknown_sources(src)

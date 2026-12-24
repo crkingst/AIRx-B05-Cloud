@@ -21,6 +21,8 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/epg_guide.py",
         "assets/addons/plugin.video.airxelite/live_tv_filters.py",
         "assets/addons/plugin.video.airxelite/unified_source.py",
+        "assets/addons/plugin.video.airxelite/cable_mode.py",
+        "assets/addons/plugin.video.airxelite/cable_remote.py",
     ]
     missing = [item for item in required if item not in names]
     if missing:
@@ -43,7 +45,7 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit("AIRx home overlay missing")
     import xml.etree.ElementTree as ET
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
-    if manifest.attrib.get("version") != "0.7.6":
+    if manifest.attrib.get("version") != "0.7.7":
         raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
