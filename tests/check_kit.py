@@ -60,7 +60,7 @@ check(any(b.findtext('label')=='TV GUIDE' and b.findtext('onclick')=='ActivateWi
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check(any(e.text=='POWERED BY KODI' for e in root.findall('.//label')),'AIRx home clearly credits Kodi')
-check(any(e.text=='UNIVERSAL ENTERTAINMENT HUB' for e in root.findall('.//label')),'AIRx home retains product description')
+check(any(e.text=='MEDIA CENTER' for e in root.findall('.//label')),'AIRx home retains product description')
 with tempfile.TemporaryDirectory() as td:
     splash=Path(td)/'splash.webp'
     render_splash(splash)
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as td:
 check(main.count('def featured_repositories():') == 1,'automatic discovery has one implementation')
 check('internet_discovery.py' in prep,'internet source module bundled')
 check('tvshowtitle' not in runtime,'Kodi 21.3 directory fields avoid unsupported tvshowtitle')
-check('airx_splash.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
+check('airx_splash_mediacenter.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
 check('disable_remote_event_server(src)' in prep,'Fire TV EventServer port-conflict mitigation is applied')
 check('AUTO SEARCH GITHUB' in main and 'M3U OR URL' in main and 'TV GUIDE' in main,'AIRx home has five clear choices')
 check('def live_tv()' in main and 'Filter by Country' in main and 'Filter by Group / Genre' in main,'Live TV library offers country and group filters')
@@ -135,3 +135,5 @@ check('plugin.video.' in (ROOT/'b07/github_manager.py').read_text(encoding='utf-
 check('US-tagged and untagged live channels' in main and 'public domain movies' in hunter,'US playlist review and public-domain discovery are exposed')
 
 check('combined_channel_programmes' in main and 'def easy_guide()' in main,'direct guide entry matches schedules across sources')
+
+check('AIRx Media Center' in prep and 'name="AIRx Media Center"' in (ROOT/'b07/addon.xml').read_text(encoding='utf-8'),'Media Center launcher and add-on branding')

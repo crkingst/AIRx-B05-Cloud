@@ -1,4 +1,4 @@
-name: AIRx B07.8 Toshiba 32V35U Fire TV ARMv7
+name: AIRx Media Center B07.8 Toshiba 32V35U Fire TV ARMv7
 on:
   push:
     branches: [b078-easy-guide-auto-import]
