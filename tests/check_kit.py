@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.6' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.7' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.6' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.7' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -125,3 +125,11 @@ check('GuideWindow(xbmcgui.WindowDialog)' in main and 'guide_cells(programmes' i
 check('patch_cable_keymaps(src)' in prep and 'cable_remote.py' in prep,'fullscreen remote bindings and cable scripts are bundled')
 check('SMART SEARCH' in main and 'discover_internet_sources()' in main,'smart search includes internet source discovery')
 check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key)' in main,'favorite-channel cable playback is wired')
+
+
+check('world_source_hunter.py' in prep and 'scan_github_sources' in main,'broad GitHub source hunter is packaged and wired')
+hunter=(ROOT/'b07/world_source_hunter.py').read_text(encoding='utf-8')
+check('search/repositories' in hunter and 'git/trees/' in hunter and 'MAX_REPOS = 18' in hunter,'GitHub discovery searches repositories and inspects their source trees')
+check('filter_us_rows' in main and 'country_filter' in main,'US channel filtering persists across refreshes')
+check('plugin.video.' in (ROOT/'b07/github_manager.py').read_text(encoding='utf-8'),'direct compatible Kodi video add-on packages can be inspected')
+check('US-tagged live channels' in main and 'public domain movies' in hunter,'US playlist review and public-domain discovery are exposed')

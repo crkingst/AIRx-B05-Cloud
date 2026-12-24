@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.6 - powered by Kodi.", "VERSION_CODE":"21.3.6"}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.7 - powered by Kodi.", "VERSION_CODE":"21.3.7"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -76,7 +76,7 @@ def install_elite_addon(src):
     addon='plugin.video.airxelite'
     dest=src/'addons'/addon
     dest.mkdir(parents=True,exist_ok=True)
-    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py','cable_mode.py','cable_remote.py']:
+    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py','cable_mode.py','cable_remote.py','world_source_hunter.py']:
         shutil.copyfile(HERE/'b07'/name,dest/name)
     manifest=src/'system/addon-manifest.xml'
     original=manifest.read_text(encoding='utf-8')

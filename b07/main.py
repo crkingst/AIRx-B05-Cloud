@@ -31,6 +31,7 @@ from epg_guide import load_xmltv, channel_programmes, now_next, format_clock
 from unified_source import classify_input, guide_cells, website_zip_links
 from cable_mode import favorite_lineup
 from cable_remote import start_cable, clear_session, last_channel
+from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
 
 BASE = sys.argv[0]
@@ -608,8 +609,8 @@ def install_prepared_repository(path, description):
     safe_install_command(path)
     complete_source_install(details, before)
 
-def install_github_repository(full_name):
-    info = inspect_repository(full_name)
+def install_github_repository(full_name, preferred_addon_id=None):
+    info = inspect_repository(full_name, preferred_addon_id)
     description = (full_name + "\n" + info["name"] + "\n" + info["addon_id"] +
                    "  •  v" + info["version"] + "\nGitHub stars: " +
                    str(info.get("stars", 0)) +
@@ -620,7 +621,7 @@ def install_github_repository(full_name):
     path = package_repository(info, DOWNLOADS)
     before = available_ids()
     safe_install_command(path)
-    complete_source_install(dict(info, repository=True), before)
+    complete_source_install(dict(info, repository=info.get("repository", True)), before)
 
 def github_search():
     query = D.input("Search GitHub for Kodi repositories", type=xbmcgui.INPUT_ALPHANUM)
@@ -704,7 +705,8 @@ def local_zip():
 
 
 def internet_menu():
-    choices = ["Find compatible repositories automatically",
+    choices = ["WORLD SOURCE HUNTER — US TV, Movies & Series on GitHub",
+               "Find compatible repositories automatically",
                "Scan an independent website / Kodi repository index",
                "Add a Live TV playlist (M3U / M3U8)",
                "Manage saved Live TV playlists",
@@ -712,7 +714,7 @@ def internet_menu():
                "Browse official Kodi video add-ons",
                "Search GitHub manually",
                "Install repository ZIP from a URL"]
-    actions = ["featured_repositories", "scan_website", "add_internet_source",
+    actions = ["world_source_hunter", "featured_repositories", "scan_website", "add_internet_source",
                "manage_internet_sources", "add_public_tv", "official_addons",
                "github_search", "repo_url"]
     selected = D.select("AIRx — Discover Sources", choices)
@@ -792,7 +794,7 @@ def _internet_sources(data=None):
             isinstance(item.get("url"), str) and isinstance(item.get("id"), str)] if isinstance(sources, list) else []
 
 
-def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None):
+def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None, country_filter="", include_untagged=False):
     if rows is None or final_url is None:
         rows, final_url, detected_epg = load_media_feed_details(url.strip())
         if epg_url is None:
@@ -809,7 +811,7 @@ def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None):
             "playlist_epg_url": playlist_epg, "epg_url": guide_url,
             "epg_manual": manual,
             "last_checked": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
-            "last_count": len(rows)}
+            "last_count": len(rows), "country_filter": country_filter, "include_untagged": bool(include_untagged)}
     sources = [source for source in sources if source.get("id") != ident]
     sources.append(item)
     data["_internet_sources"] = sources
@@ -819,7 +821,7 @@ def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None):
         _refresh_source_guide(data, item)
         write_cache(data)
     guide_note = " with automatic TV guide" if guide_url and not item.get("epg_error") else ""
-    notify("Added " + label[:45] + " — " + str(len(rows)) + " channels" + guide_note)
+    notify("Added " + label[:45] + " — " + str(len(rows)) + " media entries" + guide_note)
     return len(rows)
 
 def add_internet_source():
@@ -840,7 +842,7 @@ def add_public_tv():
                    "AIRx will import publicly listed channel streams from IPTV-org. Some streams may be unavailable, region-restricted or subject to the broadcaster's terms. AIRx does not bypass restrictions. Add this playlist?"):
         return
     try:
-        _add_feed_url(url, "Public Live TV Directory")
+        _add_feed_url(url, "Public Live TV Directory", country_filter="us", include_untagged=True)
     except DiscoveryError as exc:
         D.ok("AIRx — Public Live TV", str(exc)[:280])
 
@@ -1079,6 +1081,8 @@ def refresh():
                 else:
                     source = next(item for item in sources if item["id"] == ident)
                     rows, final_url, detected_epg = load_media_feed_details(source["url"])
+                    if source.get("country_filter") == "us":
+                        rows = filter_us_rows(rows, include_untagged=source.get("include_untagged", False))
                     source["url"] = final_url
                     source["playlist_epg_url"] = detected_epg
                     if not source.get("epg_manual"):
@@ -1443,18 +1447,21 @@ def handle_source_url(value):
 
 
 def universal_search():
-    selected = D.select("AIRx — SMART SEARCH", ["Search Movies, Series & Channels", "Discover Internet Sources", "Enter Source URL", "Refresh All Saved Sources"])
+    selected = D.select("AIRx — SMART SEARCH", ["Search Movies, Series & Channels", "Discover Internet Sources", "WORLD SOURCE HUNTER — US TV, Movies & Series", "Enter Source URL", "Refresh All Saved Sources"])
     if selected < 0:
         return
     if selected == 1:
         discover_internet_sources()
         return
     if selected == 2:
+        world_source_hunter()
+        return
+    if selected == 3:
         value = D.input("Repository, ZIP, playlist or TV guide URL", defaultt="https://")
         if value and value.strip() != "https://":
             handle_source_url(value)
         return
-    if selected == 3:
+    if selected == 4:
         refresh()
         return
     query = D.input("Search movies, series, channels or enter a source URL")
@@ -1546,6 +1553,160 @@ def cable_watch(key="", preferred=None):
 
 
 
+
+def attach_discovered_guide(url, title):
+    data = read_cache()
+    sources = _internet_sources(data)
+    if not sources:
+        D.ok("AIRx — TV Guide", "Add a Live TV playlist before attaching an XMLTV guide.")
+        return
+    selected = D.select("Attach discovered guide to a playlist", [str(s.get("name") or s["url"]) for s in sources])
+    if selected < 0:
+        return
+    sources[selected]["epg_url"] = url
+    sources[selected]["epg_manual"] = True
+    data["_internet_sources"] = sources
+    ok = _refresh_source_guide(data, sources[selected])
+    write_cache(data)
+    if not ok:
+        D.ok("AIRx — TV Guide", sources[selected].get("epg_error") or "Guide could not be loaded.")
+    else:
+        notify("TV guide attached to " + str(sources[selected].get("name") or "playlist"))
+
+
+def import_hunter_playlist(item):
+    rows, final_url, epg = load_media_feed_details(item["url"])
+    counts = playlist_counts(rows)
+    options = []
+    if counts["us"]:
+        options.append("US-tagged live channels + all movie/series entries (" + str(counts["us"]) + " US channels)")
+        options.append("US-tagged + untagged live channels + all movie/series entries (" +
+                       str(counts["us"] + counts["untagged"]) + " live entries)")
+    else:
+        options.append("Include untagged channels + all movie/series entries (" +
+                       str(counts["untagged"]) + " untagged live entries; US not verified)")
+    options.append("Import every country and all media entries (" + str(counts["total"]) + " total)")
+    choice = D.select("Review playlist contents", options)
+    if choice < 0:
+        return
+    if choice == len(options) - 1:
+        chosen_rows, country_filter, include_untagged = rows, "", False
+    elif counts["us"] and choice == 0:
+        chosen_rows, country_filter, include_untagged = filter_us_rows(rows, False), "us", False
+    else:
+        chosen_rows, country_filter, include_untagged = filter_us_rows(rows, True), "us", True
+    if not chosen_rows:
+        D.ok("AIRx", "No entries matched that selection.")
+        return
+    name = "GitHub: " + str(item.get("repo") or item.get("title") or "Discovered playlist")
+    if not D.yesno("Add discovered source?", str(len(chosen_rows)) + " entries will be added.\n" +
+                   str(counts["us"]) + " US-tagged channels; " +
+                   str(counts["untagged"]) + " channels without country metadata.\n" +
+                   "Country tags are supplied by the playlist publisher and are not independently verified."):
+        return
+    _add_feed_url(final_url, name=name, rows=chosen_rows, final_url=final_url, epg_url=epg,
+                  country_filter=country_filter, include_untagged=include_untagged)
+    show([g for g in catalog() if g.get("category") in ("Live TV", "Movies", "TV Series")])
+
+
+def process_hunter_item(item):
+    kind = item.get("kind")
+    if kind == "playlist":
+        import_hunter_playlist(item)
+    elif kind == "guide":
+        attach_discovered_guide(item["url"], item.get("title") or "GitHub XMLTV")
+    elif kind == "zip":
+        if D.yesno("Inspect and install this ZIP?", str(item.get("repo") or "") + "\n" +
+                   str(item.get("path") or item.get("url")) +
+                   "\n\nThis is third-party code. Install only if you trust its publisher and have rights to its content."):
+            download_and_install(item["url"])
+    elif kind == "addon_manifest":
+        repo_name = item.get("repo")
+        if repo_name:
+            install_github_repository(repo_name, item.get("addon_id") or None)
+
+
+def show_world_source_results(result):
+    items = result.get("items", [])
+    if not items:
+        detail = "\n".join(result.get("errors", [])[:5])
+        D.ok("AIRx — World Source Hunter",
+             "No usable playlists, guides, ZIPs or Kodi add-on manifests were found in this scan.\n" +
+             (detail or "Try another category or scan the next GitHub results page."))
+        return
+    kind_names = {"playlist":"PLAYLIST", "guide":"TV GUIDE", "zip":"ZIP PACKAGE",
+                  "addon_manifest":"KODI ADD-ON"}
+    labels = []
+    for item in items:
+        labels.append("[" + kind_names.get(item.get("kind"), "SOURCE") + "] " +
+                      str(item.get("title") or item.get("url"))[:55] +
+                      "  •  " + str(item.get("region") or "Region unknown") +
+                      "  •  " + str(item.get("repo") or "External link")[:42])
+    chosen = D.multiselect("Select discoveries to inspect or import", labels)
+    if not chosen:
+        return
+    for index in chosen[:12]:
+        if not isinstance(index, int) or index < 0 or index >= len(items):
+            continue
+        try:
+            process_hunter_item(items[index])
+        except Exception as exc:
+            D.ok("AIRx — Source discovery", str(exc)[:260])
+    if result.get("errors"):
+        D.ok("AIRx — Scan notes", "\n".join(result["errors"][:6]))
+
+
+def world_source_hunter():
+    data = read_cache()
+    previous = data.get("_world_source_hunter", {})
+    page = int(data.get("_world_source_hunter_page", 1) or 1)
+    selected = D.select("AIRx — WORLD SOURCE HUNTER", [
+        "Scan ALL categories — US Live TV, Movies, Series, EPG & Kodi",
+        "US Live TV / M3U playlists",
+        "Movies & TV Series / Video Add-ons",
+        "XMLTV / Electronic TV Guides",
+        "Kodi Repositories & Video Add-ons",
+        "View last scan results",
+        "Scan next GitHub results page"])
+    category_map = {0:"all", 1:"us_live_tv", 2:"movies_series", 3:"tv_guides", 4:"kodi_addons"}
+    if selected < 0:
+        return
+    if selected == 5:
+        if previous:
+            show_world_source_results(previous)
+        else:
+            D.ok("AIRx", "No previous GitHub scan is saved yet.")
+        return
+    if selected == 6:
+        page = min(10, page + 1)
+        data["_world_source_hunter_page"] = page
+    else:
+        page = 1
+        data["_world_source_hunter_page"] = 1
+    categories = category_map.get(selected, "all")
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — WORLD SOURCE HUNTER", "Searching public GitHub repositories...")
+    try:
+        result = scan_github_sources(categories, page=page, max_repos=18, max_results=120,
+            progress=lambda pct, message: progress.update(pct, message))
+    except Exception as exc:
+        result = {"items": [], "errors": [str(exc)], "page": page}
+    finally:
+        progress.close()
+    result["scanned_at"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+    result["categories"] = categories
+    data["_world_source_hunter"] = result
+    write_cache(data)
+    summary = ("GitHub queries: " + str(len(result.get("queries", []))) +
+               "\nRepositories found: " + str(result.get("repositories_found", 0)) +
+               "\nRepositories inspected: " + str(result.get("repositories_inspected", 0)) +
+               "\nSource files found: " + str(len(result.get("items", []))) +
+               "\nResults page: " + str(result.get("page", page)))
+    D.ok("AIRx — GitHub scan complete", summary)
+    show_world_source_results(result)
+
+
+
 def dispatch(action):
     if action == "setup":
         setup()
@@ -1597,6 +1758,8 @@ def dispatch(action):
         refresh()
     elif action == "search":
         universal_search()
+    elif action == "world_source_hunter":
+        world_source_hunter()
     elif action == "live_favorites":
         show_live_favorites()
     elif action == "favorite_guide":

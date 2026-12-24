@@ -16,7 +16,7 @@ MAX_API = 8 * 1024 * 1024
 MAX_ARCHIVE = 60 * 1024 * 1024
 MAX_UNPACKED = 180 * 1024 * 1024
 MAX_FILES = 2500
-ADDON_ID_RE = re.compile(r"^repository\.[A-Za-z0-9._-]+$")
+ADDON_ID_RE = re.compile(r"^(?:repository|plugin\.video)\.[A-Za-z0-9._-]+$")
 
 class GitHubError(Exception):
     pass
@@ -110,8 +110,10 @@ def _manifest(raw, path):
     addon_id = root.attrib.get("id", "")
     if not ADDON_ID_RE.fullmatch(addon_id):
         return None
-    extension = root.find("extension[@point='xbmc.addon.repository']")
-    if extension is None:
+    repository = root.find("extension[@point='xbmc.addon.repository']") is not None
+    plugin = root.find("extension[@point='xbmc.python.pluginsource']")
+    video = plugin is not None and "video" in (plugin.findtext("provides") or "").split()
+    if not (repository or video) or (repository != addon_id.startswith("repository.")):
         return None
     parent = path.rsplit("/", 1)[0] if "/" in path else ""
     if parent and parent.split("/")[-1] != addon_id:
@@ -124,9 +126,11 @@ def _manifest(raw, path):
             "name": str(root.attrib.get("name") or addon_id)[:120],
             "description": (root.findtext("extension/description") or root.findtext("extension/summary") or "")[:240],
             "addon_path": parent,
-            "manifest_path": path}
+            "manifest_path": path,
+            "repository": repository,
+            "kind": "repository" if repository else "video_addon"}
 
-def inspect_repository(full_name):
+def inspect_repository(full_name, preferred_addon_id=None):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(full_name or "")):
         raise GitHubError("Invalid GitHub repository name.")
     meta = _api("/repos/" + full_name)
@@ -145,7 +149,7 @@ def inspect_repository(full_name):
             continue
         parent = path.rsplit("/", 1)[0] if "/" in path else ""
         folder = parent.split("/")[-1] if parent else ""
-        if not parent or folder.startswith("repository."):
+        if not parent or folder.startswith(("repository.", "plugin.video.")):
             candidates.append(path)
     candidates.sort(key=lambda p: (0 if p.rsplit("/", 1)[-1] == "addon.xml" and not "/" in p else 1, p))
     for path in candidates[:30]:
@@ -155,13 +159,15 @@ def inspect_repository(full_name):
         except GitHubError:
             continue
         info = _manifest(raw, path)
+        if info and preferred_addon_id and info.get("addon_id") != preferred_addon_id:
+            continue
         if info:
             info.update({"full_name": full_name, "branch": branch,
                          "stars": int(meta.get("stargazers_count") or 0),
                          "html_url": meta.get("html_url", ""),
                          "archived": False})
             return info
-    raise GitHubError("This project does not contain a directly installable Kodi repository add-on. It may be source code only.")
+    raise GitHubError("This project does not contain a directly installable Kodi repository or video add-on. It may be source code only.")
 
 def package_repository(info, download_dir):
     full_name = info["full_name"]

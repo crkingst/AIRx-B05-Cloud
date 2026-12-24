@@ -421,14 +421,22 @@ def _m3u_rows(text):
                 continue
             group = attrs.get("group-title", "")
             stream_type = (attrs.get("tvg-type") or attrs.get("type") or "").casefold()
+            group_low = group.casefold()
             is_audio = stream_type in ("audio", "radio", "podcast") or any(
-                token in group.casefold() for token in ("radio", "podcast", "audio", "talk radio"))
+                token in group_low for token in ("radio", "podcast", "audio", "talk radio"))
+            is_movie = stream_type in ("movie", "movies", "vod") or any(
+                token in group_low for token in ("movie", "movies", "film", "cinema", "vod movies"))
+            is_series = stream_type in ("series", "tvshow", "episode", "tv series") or any(
+                token in group_low for token in ("tv series", "series", "episodes", "tv shows"))
             if not is_audio:
                 name = title or attrs.get("tvg-name") or parsed.path.rsplit("/", 1)[-1] or parsed.hostname
+                section = "Movies" if is_movie else ("TV Series" if is_series else "Live TV")
+                media_type = "movie" if is_movie else ("tvshow" if is_series else "live_tv")
+                media_class = "video" if (is_movie or is_series) else "live_tv"
                 rows.append({
                     "filetype": "file", "file": line, "title": name[:180],
-                    "label": name[:180], "genre": group[:100], "section": "Live TV",
-                    "type": "live_tv", "media_class": "live_tv", "is_live": True,
+                    "label": name[:180], "genre": group[:100], "section": section,
+                    "type": media_type, "media_class": media_class, "is_live": not (is_movie or is_series),
                     "tvg_id": attrs.get("tvg-id", "")[:180],
                     "tvg_name": attrs.get("tvg-name", "")[:180],
                     "country": attrs.get("tvg-country", attrs.get("country", ""))[:80],
@@ -533,7 +541,7 @@ def parse_media_feed(raw, url, content_type=""):
     else:
         raise DiscoveryError("AIRx accepts M3U/M3U8 video playlists. Radio and podcasts belong in RADIOx.")
     if not rows:
-        raise DiscoveryError("No video channels were found. Audio and podcast feeds belong in RADIOx.")
+        raise DiscoveryError("No video entries were found. Audio and podcast feeds belong in RADIOx.")
     return rows
 
 
