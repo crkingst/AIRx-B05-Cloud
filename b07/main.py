@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import zipfile
 from urllib.parse import urlencode, parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -25,7 +26,8 @@ from github_manager import (GitHubError, search_repositories,
                             parse_repository_url)
 from internet_discovery import (DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
-                                feed_id, load_media_feed)
+                                feed_id, load_media_feed, load_media_feed_details, validate_url)
+from epg_guide import load_xmltv, channel_programmes, now_next, format_clock
 
 BASE = sys.argv[0]
 HANDLE = int(sys.argv[1])
@@ -139,7 +141,8 @@ def live_tv():
     groups = sorted({str(source.get("genre") or "").strip()
                      for item in items for source in item.get("sources", [])
                      if str(source.get("genre") or "").strip()}, key=str.casefold)
-    choices = ["All Channels (" + str(len(items)) + ")"]
+    choices = ["NOW / NEXT TV GUIDE", "Refresh TV Guide Data",
+               "All Channels (" + str(len(items)) + ")"]
     if countries:
         choices.append("Filter by Country")
     if groups:
@@ -148,6 +151,10 @@ def live_tv():
     if selected < 0:
         return
     if selected == 0:
+        show_live_tv_guide(items)
+    elif selected == 1:
+        refresh_guide_data()
+    elif selected == 2:
         show(items)
     elif choices[selected] == "Filter by Country":
         country = D.select("Choose a country", countries)
@@ -163,6 +170,152 @@ def live_tv():
             show([item for item in items if any(
                 str(source.get("genre") or "").strip().casefold() == target
                 for source in item.get("sources", []))])
+
+
+def _programmes_for_item(item, data=None):
+    data = data if isinstance(data, dict) else read_cache()
+    epg_sources = data.get("_epg_data", {})
+    if not isinstance(epg_sources, dict):
+        return []
+    collected = {}
+    for source in item.get("sources", []):
+        epg = epg_sources.get(source.get("provider"))
+        rows = channel_programmes(epg, source.get("tvg_id") or "",
+                                  source.get("tvg_name") or "", item.get("title") or "")
+        for row in rows:
+            collected[(row.get("start"), row.get("stop"), row.get("title"))] = row
+    return sorted(collected.values(), key=lambda row: row.get("start", 0))
+
+
+def show_live_tv_guide(items):
+    data = read_cache()
+    guide_rows = [(item, _programmes_for_item(item, data)) for item in items]
+    if not any(rows for _, rows in guide_rows):
+        D.ok("AIRx — TV Guide",
+             "No guide data is available yet. AIRx reads the XMLTV URL from your M3U playlist header (url-tvg / x-tvg-url). If your playlist has none, open Discover Sources > Manage saved Live TV playlists > Set / change XMLTV guide URL, then Refresh TV Guide Data.")
+        return
+    for item, programmes in guide_rows:
+        current, upcoming = now_next(programmes)
+        now_label = ("NOW  " + format_clock(current["start"]) + "–" +
+                     format_clock(current["stop"]) + "  " + current["title"]) if current else "NO CURRENT LISTING"
+        next_label = ("NEXT  " + format_clock(upcoming["start"]) + "  " +
+                      upcoming["title"]) if upcoming else "NO UPCOMING LISTING"
+        label = item["title"] + "   •   " + now_label + "   •   " + next_label
+        entry = xbmcgui.ListItem(label=label)
+        source = item.get("sources", [{}])[0]
+        logo = source.get("thumbnail") or ""
+        if logo:
+            entry.setArt({"thumb": logo, "icon": logo, "poster": logo})
+        plot = current.get("desc", "") if current else "No programme is airing at this moment."
+        if upcoming:
+            plot += ("\n\nNext: " + upcoming["title"] + " (" +
+                     format_clock(upcoming["start"]) + "–" +
+                     format_clock(upcoming["stop"]) + ")")
+        entry.setInfo("video", {"title": item["title"], "plot": plot})
+        entry.addContextMenuItems([
+            ("AIRx — View full channel schedule",
+             "RunPlugin(" + route("channel_schedule", key=group_id(item)) + ")"),
+            ("AIRx — Select multiple favorites",
+             "RunPlugin(" + route("bulk_favorites_context", view=favorite_view(items),
+                                   initial=group_id(item)) + ")"),
+        ])
+        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, False)
+    finish()
+
+
+def show_channel_schedule(key):
+    item = next((candidate for candidate in catalog() if group_id(candidate) == key), None)
+    if not item:
+        D.ok("AIRx — TV Guide", "This channel is no longer in the indexed library.")
+        finish(False)
+        return
+    programmes = _programmes_for_item(item)
+    if not programmes:
+        D.ok("AIRx — TV Guide", "No programme schedule is available for this channel.")
+        finish(False)
+        return
+    for programme in programmes:
+        label = (format_clock(programme["start"]) + " – " +
+                 format_clock(programme["stop"]) + "   •   " + programme["title"])
+        entry = xbmcgui.ListItem(label=label)
+        entry.setInfo("video", {"title": programme["title"],
+                                "plot": programme.get("desc", "")})
+        entry.addContextMenuItems([
+            ("AIRx — Play this channel",
+             "RunPlugin(" + route("play_options", key=group_id(item)) + ")")
+        ])
+        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, False)
+    finish()
+
+
+def _refresh_source_guide(data, source):
+    url = str(source.get("epg_url") or "").strip()
+    if not url:
+        return False
+    try:
+        epg = load_xmltv(url)
+        data.setdefault("_epg_data", {})[source["id"]] = epg
+        source["epg_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+        source["epg_error"] = ""
+        return True
+    except Exception as exc:
+        source["epg_error"] = str(exc)[:180]
+        return False
+
+
+def refresh_guide_data():
+    data = read_cache()
+    sources = [source for source in _internet_sources(data)
+               if source.get("enabled", True) and source.get("epg_url")]
+    if not sources:
+        D.ok("AIRx — TV Guide",
+             "No XMLTV guide URLs are configured. AIRx can detect url-tvg / x-tvg-url in an M3U header, or you can enter a guide URL under Discover Sources > Manage saved Live TV playlists.")
+        return
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — TV Guide", "Refreshing programme schedules...")
+    updated = failed = 0
+    try:
+        for index, source in enumerate(sources):
+            progress.update(int(index * 100 / max(1, len(sources))),
+                            "Loading " + str(source.get("name") or "TV guide")[:80])
+            if progress.iscanceled():
+                break
+            if _refresh_source_guide(data, source):
+                updated += 1
+            else:
+                failed += 1
+        write_cache(data)
+    finally:
+        progress.close()
+    D.ok("AIRx — TV Guide",
+         "Guide sources updated: " + str(updated) +
+         "\nUnavailable guide sources: " + str(failed) +
+         "\n\nA previous successful guide is kept if a refresh fails.")
+
+
+def set_source_epg(source, data, mode):
+    if mode == "manual":
+        value = D.input("Enter XMLTV / EPG guide URL", defaultt=source.get("epg_url") or "https://")
+        if value is None:
+            return
+        value = value.strip()
+        try:
+            validate_url(value, allow_http=True)
+        except DiscoveryError as exc:
+            D.ok("AIRx — TV Guide", str(exc))
+            return
+        source["epg_url"] = value
+        source["epg_manual"] = True
+    elif mode == "playlist":
+        source["epg_manual"] = False
+        source["epg_url"] = source.get("playlist_epg_url") or ""
+    else:
+        source["epg_manual"] = True
+        source["epg_url"] = ""
+    data.setdefault("_epg_data", {}).pop(source.get("id"), None)
+    source["epg_error"] = ""
+    write_cache(data)
+    notify("TV guide source updated")
 
 
 def setup():
