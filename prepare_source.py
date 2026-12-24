@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
 from PIL import Image, ImageOps, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.2.2 - powered by Kodi.", "VERSION_CODE":"21.3.2"}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Universal Entertainment Hub B07.3 - powered by Kodi.", "VERSION_CODE":"21.3.3"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -121,6 +121,53 @@ def render_splash(path):
     path.parent.mkdir(parents=True,exist_ok=True)
     im.save(path,'WEBP',quality=94)
 
+def patch_every_launch_logo(src):
+    """Show the existing Android splash layout before either cached fast path."""
+    path=src/'tools/android/packaging/xbmc/src/Splash.java.in'
+    text=path.read_text(encoding='utf-8')
+    layout='    setContentView(R.layout.activity_splash);\n    mProgress = (ProgressBar) findViewById(R.id.progressBar1);\n    mTextView = (TextView) findViewById(R.id.textView1);\n'
+    if text.count(layout)!=1:
+        raise ValueError('Unexpected upstream splash layout')
+    text=text.replace(layout,'')
+    anchor='    super.onCreate(savedInstanceState);\n'
+    if text.count(anchor)!=1:
+        raise ValueError('Unexpected upstream splash onCreate')
+    text=text.replace(anchor,anchor+'\n'+layout+'    mProgress.setVisibility(View.INVISIBLE);\n    mTextView.setText("Loading AIRx...");\n')
+    # A brief, non-blocking window allows a cached launch to paint the logo.
+    fast='        startXBMC();\n        return;'
+    if text.count(fast)!=1:
+        raise ValueError('Unexpected running-app fast path')
+    text=text.replace(fast,'        startXBMCWithLogo();\n        return;')
+    fast='      startXBMC();\n      return;'
+    if text.count(fast)!=1:
+        raise ValueError('Unexpected cached-assets fast path')
+    text=text.replace(fast,'      startXBMCWithLogo();\n      return;')
+    marker='  protected void startXBMC()\n'
+    if text.count(marker)!=1:
+        raise ValueError('Unexpected native startup method')
+    text=text.replace(marker,'''  private void startXBMCWithLogo()
+  {
+    // Deep links must retain the original immediate handoff.
+    if (!Intent.ACTION_MAIN.equals(getIntent().getAction()))
+    {
+      startXBMC();
+      return;
+    }
+    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+      if (!isFinishing() && !isDestroyed())
+        startXBMC();
+    }, 650);
+  }
+
+'''+marker)
+    path.write_text(text,encoding='utf-8')
+    # Keep the actual launcher artwork at TV resolution rather than shrinking
+    # it to the upstream icon-sized source. The packaging Makefile copies it.
+    with Image.open(HERE/'branding/airx_splash.webp') as art:
+        art.convert('RGB').resize((1920,1080),getattr(Image,'Resampling',Image).LANCZOS).save(src/'media/applaunch_screen.png')
+    print('AIRx full-screen splash enabled for cached and already-running launcher paths.')
+
+
 def patch_native_installer(src):
     # Upstream ignores InstallFromZip parameters. Preserve the normal picker
     # and the unknown-sources policy, while passing the approved local ZIP.
@@ -150,6 +197,7 @@ def apply(src):
         if not p.is_file(): raise FileNotFoundError(p)
     render_splash(HERE/'branding/airx_splash.webp')
     patch_native_installer(src)
+    patch_every_launch_logo(src)
     patch_version(version)
     enable_unknown_sources(src)
     disable_remote_event_server(src)
@@ -163,9 +211,9 @@ def apply(src):
     media=src/'tools/android/packaging/media'
     for p in media.rglob('ic_launcher.png'): replace_art(p,HERE/'branding/icon.png')
     for p in media.rglob('banner.png'): replace_art(p,HERE/'branding/airx_splash.webp')
-    for name,art in [('applaunch_screen.png','airx_splash.webp'),('icon80x80.png','icon.png'),('Splash.png','airx_splash.webp')]:
+    for name,art in [('icon80x80.png','icon.png'),('Splash.png','airx_splash.webp'),('splash.jpg','airx_splash.webp')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Android identity, launcher label and five-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
+    print('AIRx Android identity, launcher label and seven-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)

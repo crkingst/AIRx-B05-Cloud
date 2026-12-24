@@ -40,7 +40,7 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit("AIRx home overlay missing")
     import xml.etree.ElementTree as ET
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
-    if manifest.attrib.get("version") != "0.7.3":
+    if manifest.attrib.get("version") != "0.7.4":
         raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")

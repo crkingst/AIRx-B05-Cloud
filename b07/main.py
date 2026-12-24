@@ -1,4 +1,5 @@
 """AIRx B07: GitHub repository discovery, real source management and unified media library."""
+import hashlib
 import json
 import os
 import re
@@ -108,8 +109,8 @@ def more_video_menu():
 
 
 def library_menu():
-    choices = ["Favorites", "All Indexed Titles", "Refresh All Feeds"]
-    actions = ["favorites", "all", "refresh"]
+    choices = ["Favorites", "Select Multiple Favorites", "All Indexed Titles", "Refresh All Feeds"]
+    actions = ["favorites", "bulk_favorites", "all", "refresh"]
     selected = D.select("AIRx — My Library", choices)
     if selected >= 0:
         dispatch(actions[selected])
@@ -119,9 +120,9 @@ def addons_menu():
     choices = ["Installed Repositories", "Installed Video Add-ons",
                "Available Video Add-ons", "Manage Media Sources",
                "Install Repository ZIP from URL", "Install Repository ZIP from Device",
-               "Kodi Settings"]
+               "Native Video Add-ons Browser", "Native File Manager", "Kodi Settings"]
     actions = ["manage_repositories", "manage_addons", "available_addons",
-               "manage_sources", "repo_url", "repo_local", "settings"]
+               "manage_sources", "repo_url", "repo_local", "native_video_addons", "native_files", "settings"]
     selected = D.select("AIRx — Add-ons & Settings", choices)
     if selected >= 0:
         dispatch(actions[selected])
@@ -736,8 +737,96 @@ def catalog():
     enabled.update(source["id"] for source in _internet_sources(data) if source.get("enabled", True))
     return merge(data, enabled)
 
+def favorite_view(items):
+    """Store the visible selection scope separately from the catalog."""
+    keys = [group_id(item) for item in items]
+    token = hashlib.sha256(json.dumps(keys).encode("utf-8")).hexdigest()
+    os.makedirs(PROFILE, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=PROFILE)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"token": token, "keys": keys}, stream)
+        os.replace(tmp, os.path.join(PROFILE, "favorite_view.json"))
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    return token
+
+
+def favorite_candidates(view=""):
+    groups = catalog()
+    if not view:
+        return groups
+    try:
+        with open(os.path.join(PROFILE, "favorite_view.json"), encoding="utf-8") as stream:
+            stored = json.load(stream)
+        if stored.get("token") != view:
+            return None
+        lookup = {group_id(item): item for item in groups}
+        return [lookup[key] for key in stored.get("keys", []) if key in lookup]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def change_favorites(keys, remove=False):
+    data = read_cache()
+    favorites = set(data.get("_favorites", []))
+    before = len(favorites)
+    if remove:
+        favorites.difference_update(keys)
+    else:
+        favorites.update(keys)
+    data["_favorites"] = sorted(favorites)
+    write_cache(data)
+    return abs(len(favorites) - before)
+
+
+def bulk_favorites(view="", initial=""):
+    items = favorite_candidates(view)
+    if items is None:
+        D.ok("AIRx — Favorites", "This list changed. Reopen the category and try again.")
+        return
+    if not items:
+        notify("No indexed titles in this selection.")
+        return
+    favorites = set(read_cache().get("_favorites", []))
+    mode = D.select("AIRx — Bulk Favorites", [
+        "Select multiple to add", "Add all " + str(len(items)) + " to Favorites",
+        "Select favorites to remove", "Remove all favorites in this list"])
+    if mode < 0:
+        return
+    remove = mode in (2, 3)
+    candidates = [item for item in items if (group_id(item) in favorites) == remove]
+    if not candidates:
+        notify("No additional changes needed.")
+        return
+    if mode in (1, 3):
+        if not D.yesno("AIRx — Bulk Favorites",
+                       ("Remove " if remove else "Add ") + str(len(candidates)) +
+                       " titles " + ("from" if remove else "to") + " Favorites?"):
+            return
+        keys = [group_id(item) for item in candidates]
+    else:
+        if len(candidates) > 2000:
+            D.ok("AIRx — Favorites", "This list is too large for individual selection. Open a smaller category or search, or use Add All.")
+            return
+        labels = [item["title"] + (" (" + str(item["year"]) + ")" if item.get("year") else "") for item in candidates]
+        preselected = [i for i, item in enumerate(candidates) if group_id(item) == initial]
+        selected = D.multiselect("Choose titles — OK to save", labels, preselect=preselected)
+        if selected is None or not selected:
+            return
+        keys = [group_id(candidates[i]) for i in selected if 0 <= i < len(candidates)]
+    count = change_favorites(keys, remove=remove)
+    notify(str(count) + (" removed from Favorites" if remove else " added to Favorites"))
+
+
 def show(items):
-    for item in items[:2000]:
+    visible = items[:2000]
+    view = favorite_view(visible) if visible else ""
+    if visible:
+        folder("★  SELECT MULTIPLE FAVORITES", "bulk_favorites", view=view)
+    favorites = set(read_cache().get("_favorites", []))
+    for item in visible:
         label = item["title"] + ((" (" + str(item["year"]) + ")") if item.get("year") else "")
         label += "   • " + str(len(item["sources"])) + " source(s)"
         if item.get("category") == "Live TV":
@@ -746,7 +835,13 @@ def show(items):
             details = [value for value in details if value]
             if details:
                 label += "   • " + " / ".join(details[:2])
-        folder(label, "play_options", key=group_id(item))
+        key = group_id(item)
+        entry = xbmcgui.ListItem(label=("★ " if key in favorites else "") + label)
+        entry.setArt({"icon": "DefaultFolder.png"})
+        entry.addContextMenuItems([
+            ("AIRx — Select multiple favorites", "RunPlugin(" + route("bulk_favorites_context", view=view, initial=key) + ")")
+        ])
+        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=key), entry, True)
     if not items:
         notify("No indexed video titles yet — add a video source and Refresh All Feeds")
     finish()
@@ -844,6 +939,12 @@ def dispatch(action):
     elif action == "favorites":
         favorites = set(read_cache().get("_favorites", []))
         show([item for item in catalog() if group_id(item) in favorites])
+    elif action == "native_video_addons":
+        xbmc.executebuiltin("ActivateWindow(videos,addons://sources/video/,return)")
+    elif action == "native_files":
+        xbmc.executebuiltin("ActivateWindow(filemanager)")
+    elif action == "bulk_favorites":
+        bulk_favorites(ARGS.get("view", [""])[0])
     elif action == "settings":
         xbmc.executebuiltin("ActivateWindow(settings)")
     elif action == "play_options":
@@ -851,6 +952,9 @@ def dispatch(action):
 
 def run():
     action = ARGS.get("action", ["root"])[0]
+    if action == "bulk_favorites_context":
+        bulk_favorites(ARGS.get("view", [""])[0], ARGS.get("initial", [""])[0])
+        return
     if action == "root":
         root()
     else:
