@@ -28,6 +28,7 @@ from internet_discovery import (DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
                                 feed_id, load_media_feed, load_media_feed_details, validate_url)
 from epg_guide import load_xmltv, channel_programmes, now_next, format_clock
+from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
 
 BASE = sys.argv[0]
 HANDLE = int(sys.argv[1])
@@ -131,55 +132,185 @@ def addons_menu():
 
 
 def live_tv():
-    items = [item for item in catalog() if item.get("category") == "Live TV"]
-    if not items:
-        D.ok("AIRx — Live TV", "No channels are indexed yet. Add an M3U/M3U8 playlist in Discover Sources, then Refresh All Feeds.")
+    choices = ["TV GUIDE", "LOCAL TV", "LIVE TV", "FAVORITES", "MANAGE SOURCES"]
+    selected = D.select("AIRx — LIVE TV CENTER", choices)
+    if selected == 4:
+        live_source_menu()
         return
-    countries = sorted({str(source.get("country") or "").strip()
-                        for item in items for source in item.get("sources", [])
-                        if str(source.get("country") or "").strip()}, key=str.casefold)
-    groups = sorted({str(source.get("genre") or "").strip()
-                     for item in items for source in item.get("sources", [])
-                     if str(source.get("genre") or "").strip()}, key=str.casefold)
-    choices = ["NOW / NEXT TV GUIDE", "Refresh TV Guide Data",
-               "All Channels (" + str(len(items)) + ")"]
-    if countries:
-        choices.append("Filter by Country")
-    if groups:
-        choices.append("Filter by Group / Genre")
-    selected = D.select("AIRx — Live TV", choices)
     if selected < 0:
+        finish()
+        return
+    items = sorted_channels([item for item in catalog() if item.get("category") == "Live TV"])
+    if not items:
+        D.ok("AIRx — Live TV", "No indexed channels. Add a playlist or refresh sources under Manage Sources.")
+        finish()
         return
     if selected == 0:
-        show_live_tv_guide(items)
+        browse_live_channels(items, guide=True)
     elif selected == 1:
-        refresh_guide_data()
+        local_tv(items)
     elif selected == 2:
+        browse_live_channels(items)
+    elif selected == 3:
+        favorites = set(read_cache().get("_favorites", []))
+        show([item for item in items if group_id(item) in favorites])
+
+
+def browse_live_channels(items, guide=False):
+    choices = ["All Channels A–Z", "Networks A–Z", "Filter by Group / Genre",
+               "Filter by Country", "Local TV", "Favorites"]
+    selected = D.select("AIRx — " + ("TV Guide" if guide else "Live TV"), choices)
+    if selected < 0:
+        finish()
+        return
+    if selected in (1, 2, 3):
+        key = {1: "network", 2: "genre", 3: "country"}[selected]
+        values = filter_choices(items, key)
+        if not values:
+            D.ok("AIRx", "This source does not provide those channel labels.")
+            finish()
+            return
+        picked = D.select(choices[selected], values)
+        if picked < 0:
+            finish()
+            return
+        items = filter_channels(items, key, values[picked])
+    elif selected == 4:
+        local_tv(items, guide=guide)
+        return
+    elif selected == 5:
+        favorites = set(read_cache().get("_favorites", []))
+        items = [item for item in items if group_id(item) in favorites]
+    if guide:
+        show_live_tv_guide(items)
+    else:
         show(items)
-    elif choices[selected] == "Filter by Country":
-        country = D.select("Choose a country", countries)
-        if country >= 0:
-            target = countries[country].casefold()
-            show([item for item in items if any(
-                str(source.get("country") or "").strip().casefold() == target
-                for source in item.get("sources", []))])
-    elif choices[selected] == "Filter by Group / Genre":
-        group = D.select("Choose a channel group", groups)
-        if group >= 0:
-            target = groups[group].casefold()
-            show([item for item in items if any(
-                str(source.get("genre") or "").strip().casefold() == target
-                for source in item.get("sources", []))])
+
+
+def configure_local():
+    data = read_cache()
+    previous = data.get("_local_tv", {})
+    zipcode = D.input("US ZIP code (optional)", defaultt=previous.get("zip", "")).strip()
+    if zipcode and not re.fullmatch(r"\d{5}", zipcode):
+        D.ok("AIRx — Local TV", "Enter a five-digit US ZIP, or leave blank to use city/market names.")
+        return False
+    location = dict(previous) if zipcode == previous.get("zip") else {}
+    location["zip"] = zipcode
+    places = list(previous.get("places", []))
+    if zipcode and (not location.get("latitude") or not location.get("longitude")):
+        if D.yesno("AIRx — Local TV", "Look up this ZIP using the free Zippopotam.us service? Only the ZIP is sent. You may instead enter nearby city and station names manually."):
+            try:
+                from internet_discovery import json_url
+                result = json_url("https://api.zippopotam.us/us/" + zipcode)
+                place = result["places"][0]
+                location["latitude"] = float(place["latitude"])
+                location["longitude"] = float(place["longitude"])
+                city = str(place["place name"])
+                if city not in places:
+                    places.insert(0, city)
+            except Exception:
+                D.ok("AIRx — Local TV", "ZIP lookup unavailable. Enter your city and nearby broadcast markets manually.")
+    entered = D.input("Nearby cities, markets or station call signs (comma separated)", defaultt=", ".join(places))
+    location["places"] = [p.strip()[:80] for p in entered.split(",") if p.strip()][:30]
+    if not location["places"] and not zipcode:
+        return False
+    location["radius"] = 100
+    data["_local_tv"] = location
+    write_cache(data)
+    return True
+
+
+def local_tv(items, guide=False):
+    location = read_cache().get("_local_tv", {})
+    if not location:
+        if not configure_local():
+            finish()
+            return
+        location = read_cache().get("_local_tv", {})
+    matched = local_channels(items, location)
+    if not matched:
+        D.ok("AIRx — Local TV", "No channels in your enabled sources match the saved ZIP, city, market or station labels. Add nearby market names under Manage Sources > Local TV settings. Channels without location metadata are not assumed to be local.")
+        finish()
+        return
+    if guide:
+        show_live_tv_guide(matched)
+        return
+    selected = D.select("AIRx — Local TV", ["Local channels A–Z (" + str(len(matched)) + ")", "Local TV Guide", "Local networks A–Z"])
+    if selected == 0:
+        show(matched)
+    elif selected == 1:
+        show_live_tv_guide(matched)
+    elif selected == 2:
+        networks = filter_choices(matched, "network")
+        picked = D.select("Local networks A–Z", networks)
+        if picked >= 0:
+            show(filter_channels(matched, "network", networks[picked]))
+        else:
+            finish()
+    else:
+        finish()
+
+
+def live_source_menu():
+    choices = ["Add Live TV playlist", "Manage saved Live TV playlists", "Add public Live TV directory",
+               "Refresh all feeds and guides", "Refresh TV Guide Data", "Local TV settings",
+               "Discover repositories and other sources"]
+    actions = [add_internet_source, manage_internet_sources, add_public_tv, refresh,
+               refresh_guide_data, configure_local, internet_menu]
+    selected = D.select("AIRx — Manage Live TV Sources", choices)
+    if selected >= 0:
+        actions[selected]()
+    if not FINISHED:
+        finish()
+
+
+def guide_cache_path():
+    return os.path.join(PROFILE, "tv_guides.json")
+
+
+def read_guide_cache():
+    try:
+        if os.path.getsize(guide_cache_path()) > 32 * 1024 * 1024:
+            return {}
+        with open(guide_cache_path(), encoding="utf-8") as stream:
+            value = json.load(stream)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_guide_cache(data):
+    body = json.dumps(data, ensure_ascii=False)
+    if len(body.encode("utf-8")) > 32 * 1024 * 1024:
+        raise RuntimeError("Guide cache limit reached; existing channel library and guide retained.")
+    os.makedirs(PROFILE, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=PROFILE)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(body)
+        os.replace(temp, guide_cache_path())
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def clear_source_guide(ident):
+    guides = read_guide_cache()
+    if ident in guides:
+        guides.pop(ident)
+        write_guide_cache(guides)
 
 
 def _programmes_for_item(item, data=None):
     data = data if isinstance(data, dict) else read_cache()
-    epg_sources = data.get("_epg_data", {})
+    epg_sources = data.get("_guide_view", {}) if "_guide_view" in data else read_guide_cache()
     if not isinstance(epg_sources, dict):
         return []
     collected = {}
     for source in item.get("sources", []):
         epg = epg_sources.get(source.get("provider"))
+        if not epg or time.time() - epg.get("loaded_at", 0) > 48 * 3600:
+            continue
         rows = channel_programmes(epg, source.get("tvg_id") or "",
                                   source.get("tvg_name") or "", item.get("title") or "")
         for row in rows:
@@ -189,11 +320,16 @@ def _programmes_for_item(item, data=None):
 
 def show_live_tv_guide(items):
     data = read_cache()
-    guide_rows = [(item, _programmes_for_item(item, data)) for item in items]
+    data["_guide_view"] = read_guide_cache()
+    items = sorted_channels(items)
+    # Bound the displayed list for older 32-bit TVs; filters expose smaller groups.
+    visible = items[:2000]
+    view = favorite_view(visible)
+    guide_rows = [(item, _programmes_for_item(item, data)) for item in visible]
     if not any(rows for _, rows in guide_rows):
         D.ok("AIRx — TV Guide",
-             "No guide data is available yet. AIRx reads the XMLTV URL from your M3U playlist header (url-tvg / x-tvg-url). If your playlist has none, open Discover Sources > Manage saved Live TV playlists > Set / change XMLTV guide URL, then Refresh TV Guide Data.")
-        return
+             "No current guide data for this selection. Refresh all feeds and guides under Manage Sources; channels are still available below.")
+    folder("★  SELECT MULTIPLE FAVORITES", "bulk_favorites", view=view)
     for item, programmes in guide_rows:
         current, upcoming = now_next(programmes)
         now_label = ("NOW  " + format_clock(current["start"]) + "–" +
@@ -206,7 +342,7 @@ def show_live_tv_guide(items):
         logo = source.get("thumbnail") or ""
         if logo:
             entry.setArt({"thumb": logo, "icon": logo, "poster": logo})
-        plot = current.get("desc", "") if current else "No programme is airing at this moment."
+        plot = current.get("desc", "") if current else "Programme information is unavailable."
         if upcoming:
             plot += ("\n\nNext: " + upcoming["title"] + " (" +
                      format_clock(upcoming["start"]) + "–" +
@@ -214,38 +350,32 @@ def show_live_tv_guide(items):
         entry.setInfo("video", {"title": item["title"], "plot": plot})
         entry.addContextMenuItems([
             ("AIRx — View full channel schedule",
-             "RunPlugin(" + route("channel_schedule", key=group_id(item)) + ")"),
+             "RunPlugin(" + route("channel_schedule_context", key=group_id(item)) + ")"),
             ("AIRx — Select multiple favorites",
-             "RunPlugin(" + route("bulk_favorites_context", view=favorite_view(items),
+             "RunPlugin(" + route("bulk_favorites_context", view=view,
                                    initial=group_id(item)) + ")"),
         ])
-        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, False)
+        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, True)
     finish()
 
 
 def show_channel_schedule(key):
     item = next((candidate for candidate in catalog() if group_id(candidate) == key), None)
     if not item:
-        D.ok("AIRx — TV Guide", "This channel is no longer in the indexed library.")
-        finish(False)
+        D.ok("AIRx — TV Guide", "This channel is no longer indexed.")
         return
     programmes = _programmes_for_item(item)
+    programmes = [p for p in programmes if p["stop"] > time.time()]
     if not programmes:
-        D.ok("AIRx — TV Guide", "No programme schedule is available for this channel.")
-        finish(False)
+        D.ok("AIRx — TV Guide", "No upcoming schedule is available for this channel.")
         return
-    for programme in programmes:
-        label = (format_clock(programme["start"]) + " – " +
-                 format_clock(programme["stop"]) + "   •   " + programme["title"])
-        entry = xbmcgui.ListItem(label=label)
-        entry.setInfo("video", {"title": programme["title"],
-                                "plot": programme.get("desc", "")})
-        entry.addContextMenuItems([
-            ("AIRx — Play this channel",
-             "RunPlugin(" + route("play_options", key=group_id(item)) + ")")
-        ])
-        xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=group_id(item)), entry, False)
-    finish()
+    from datetime import datetime
+    lines = []
+    for p in programmes:
+        date = datetime.fromtimestamp(p["start"]).strftime("%a %b %d")
+        lines.append(date + "  " + format_clock(p["start"]) + " – " + format_clock(p["stop"]) +
+                     "   " + p["title"] + ("\n" + p["desc"] if p.get("desc") else ""))
+    D.textviewer(item["title"] + " — Channel Schedule", "\n\n".join(lines))
 
 
 def _refresh_source_guide(data, source):
@@ -254,7 +384,9 @@ def _refresh_source_guide(data, source):
         return False
     try:
         epg = load_xmltv(url)
-        data.setdefault("_epg_data", {})[source["id"]] = epg
+        guides = read_guide_cache()
+        guides[source["id"]] = epg
+        write_guide_cache(guides)
         source["epg_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
         source["epg_error"] = ""
         return True
@@ -266,7 +398,7 @@ def _refresh_source_guide(data, source):
 def refresh_guide_data():
     data = read_cache()
     sources = [source for source in _internet_sources(data)
-               if source.get("enabled", True) and source.get("epg_url")]
+               if source.get("enabled", True)]
     if not sources:
         D.ok("AIRx — TV Guide",
              "No XMLTV guide URLs are configured. AIRx can detect url-tvg / x-tvg-url in an M3U header, or you can enter a guide URL under Discover Sources > Manage saved Live TV playlists.")
@@ -280,6 +412,13 @@ def refresh_guide_data():
                             "Loading " + str(source.get("name") or "TV guide")[:80])
             if progress.iscanceled():
                 break
+            if not source.get("epg_url") and not source.get("epg_manual"):
+                try:
+                    _, _, detected = load_media_feed_details(source["url"])
+                    source["playlist_epg_url"] = detected
+                    source["epg_url"] = detected
+                except Exception:
+                    pass
             if _refresh_source_guide(data, source):
                 updated += 1
             else:
@@ -296,7 +435,7 @@ def refresh_guide_data():
 def set_source_epg(source, data, mode):
     if mode == "manual":
         value = D.input("Enter XMLTV / EPG guide URL", defaultt=source.get("epg_url") or "https://")
-        if value is None:
+        if not value:
             return
         value = value.strip()
         try:
@@ -312,7 +451,7 @@ def set_source_epg(source, data, mode):
     else:
         source["epg_manual"] = True
         source["epg_url"] = ""
-    data.setdefault("_epg_data", {}).pop(source.get("id"), None)
+    clear_source_guide(source.get("id"))
     source["epg_error"] = ""
     write_cache(data)
     notify("TV guide source updated")
@@ -711,7 +850,7 @@ def manage_internet_sources():
         if D.yesno("Remove internet source?", str(item.get("name")) + "\nThis removes its saved catalog entries from AIRx."):
             data["_internet_sources"] = [source for source in sources if source.get("id") != item["id"]]
             data.pop(item["id"], None)
-            data.setdefault("_epg_data", {}).pop(item["id"], None)
+            clear_source_guide(item["id"])
             write_cache(data)
             notify("Internet source removed")
     elif action == 6:
@@ -1034,7 +1173,7 @@ def show(items):
         entry.setArt({"icon": "DefaultFolder.png"})
         menu = [("AIRx — Select multiple favorites", "RunPlugin(" + route("bulk_favorites_context", view=view, initial=key) + ")")]
         if item.get("category") == "Live TV":
-            menu.append(("AIRx — View channel schedule", "RunPlugin(" + route("channel_schedule", key=key) + ")"))
+            menu.append(("AIRx — View channel schedule", "RunPlugin(" + route("channel_schedule_context", key=key) + ")"))
         entry.addContextMenuItems(menu)
         xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=key), entry, True)
     if not items:
@@ -1151,6 +1290,9 @@ def dispatch(action):
 
 def run():
     action = ARGS.get("action", ["root"])[0]
+    if action == "channel_schedule_context":
+        show_channel_schedule(ARGS.get("key", [""])[0])
+        return
     if action == "bulk_favorites_context":
         bulk_favorites(ARGS.get("view", [""])[0], ARGS.get("initial", [""])[0])
         return

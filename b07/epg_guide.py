@@ -47,7 +47,7 @@ def parse_xmltv_time(value):
                 return None
             parsed = parsed.replace(tzinfo=timezone(sign * timedelta(hours=hours, minutes=minutes)))
         else:
-            parsed = parsed.astimezone()
+            parsed = parsed.replace(tzinfo=timezone.utc)
         return int(parsed.timestamp())
     except (ValueError, OverflowError, OSError):
         return None
@@ -83,7 +83,11 @@ def parse_xmltv(raw, now=None):
                                 names.append(name)
                     channels[ident] = names
                     for name in names:
-                        name_index.setdefault(normalized(name), ident)
+                        key = normalized(name)
+                        if key not in name_index:
+                            name_index[key] = ident
+                        elif name_index[key] != ident:
+                            name_index[key] = None
                 element.clear()
             elif tag == "programme":
                 channel = normalized(element.attrib.get("channel"))
@@ -122,7 +126,9 @@ def channel_programmes(epg, tvg_id="", tvg_name="", channel_title=""):
         return []
     programmes = epg.get("programmes", {})
     names = epg.get("name_index", {})
-    for candidate in (tvg_id, tvg_name, channel_title):
+    if normalized(tvg_id) in programmes:
+        return programmes[normalized(tvg_id)]
+    for candidate in (tvg_name, channel_title):
         key = normalized(candidate)
         if not key:
             continue

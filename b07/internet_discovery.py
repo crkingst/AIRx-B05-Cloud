@@ -433,6 +433,13 @@ def _m3u_rows(text):
                     "tvg_name": attrs.get("tvg-name", "")[:180],
                     "country": attrs.get("tvg-country", attrs.get("country", ""))[:80],
                     "thumbnail": attrs.get("tvg-logo", "")[:1024],
+                    "network": attrs.get("tvg-network", attrs.get("network", ""))[:120],
+                    "city": attrs.get("tvg-city", attrs.get("city", ""))[:120],
+                    "market": attrs.get("tvg-market", attrs.get("market", ""))[:120],
+                    "region": attrs.get("tvg-region", attrs.get("region", ""))[:120],
+                    "zip": attrs.get("tvg-zip", attrs.get("zip", ""))[:20],
+                    "latitude": attrs.get("tvg-lat", attrs.get("latitude", ""))[:30],
+                    "longitude": attrs.get("tvg-lon", attrs.get("longitude", ""))[:30],
                 })
             title, attrs = "", {}
             if len(rows) >= MAX_PLAYLIST_ROWS:
@@ -547,11 +554,13 @@ def playlist_epg_url(raw, playlist_url):
         attrs = re.findall(r"""(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*["']([^"']+)["']""", line, re.I)
         for value in attrs:
             for candidate in re.split(r"[,;]", value):
+                if not candidate.strip():
+                    continue
                 candidate = urljoin(playlist_url, candidate.strip())
                 try:
                     validate_url(candidate, allow_http=True)
                     return candidate
-                except DiscoveryError:
+                except (DiscoveryError, ValueError):
                     continue
     return ""
 

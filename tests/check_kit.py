@@ -115,3 +115,6 @@ check('epg_guide.py' in prep and 'load_xmltv' in (ROOT/'b07/main.py').read_text(
 check('NOW / NEXT TV GUIDE' in main and 'Set / change XMLTV guide URL' in main,'Live TV menu exposes the guide and per-source EPG setup')
 check('playlist_epg_url' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'M3U url-tvg and x-tvg-url header fields are detected')
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
+
+check('live_tv_filters.py' in prep and 'Networks A–Z' in main and 'Local TV settings' in main,'network and local filters are packaged')
+check('choices = ["TV GUIDE", "LOCAL TV", "LIVE TV", "FAVORITES", "MANAGE SOURCES"]' in main,'five agreed Live TV menu items')
