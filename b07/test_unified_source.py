@@ -15,5 +15,11 @@ class UniversalTests(unittest.TestCase):
         cells=guide_cells([p],0,3)
         self.assertEqual([c["programme"] for c in cells],[p,p,None])
         self.assertEqual([c["start"] for c in cells],[0,1800,3600])
+    def test_guide_no_invented_programmes(self):
+        self.assertTrue(all(c["programme"] is None for c in guide_cells([],0)))
+    def test_guide_programme_boundary(self):
+        first={"start":0,"stop":1800,"title":"First"}
+        next={"start":1800,"stop":3600,"title":"Next"}
+        self.assertEqual([c["programme"] for c in guide_cells([first,next],0,2)],[first,next])
 if __name__=="__main__":
     unittest.main()

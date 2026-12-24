@@ -403,6 +403,7 @@ def show_live_tv_guide(items):
                 self.start=int(time.time())//1800*1800
                 self.draw()
             elif kind=="channel":
+                self.close()
                 play_options(group_id(value))
             elif kind=="programme":
                 item,p=value
@@ -560,7 +561,7 @@ def validate_repository_zip(path):
             total_size = 0
             for member in members:
                 normalized = member.filename.replace("\\", "/")
-                if normalized.startswith("/") or any(p == ".." for p in normalized.split("/")):
+                if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized) or any(p == ".." for p in normalized.split("/")):
                     raise ValueError("ZIP contains an unsafe path.")
                 total_size += int(member.file_size or 0)
                 if total_size > 180 * 1024 * 1024:
@@ -598,7 +599,7 @@ def install_prepared_repository(path, description):
     if not D.yesno("Install this source?",
                    description + "\n\n" + details["name"] + "\n" +
                    details["addon_id"] + "  •  v" + details["version"] +
-                   "\n\nRepository add-ons can install and run third-party code. Only continue if you trust this publisher."):
+                   "\n\nThird-party add-ons may run code and install dependencies. Continue only if you trust the publisher and have permission to access its content."):
         return
     before = available_ids() if details["repository"] else set()
     safe_install_command(path)
@@ -774,24 +775,9 @@ def featured_repositories():
 
 
 def scan_website():
-    url = D.input("Website, addons.xml index or repository ZIP URL", defaultt="https://")
-    if not url:
-        return
-    try:
-        found = inspect_website(url.strip())
-        options = [str(item.get("name") or item.get("addon_id")) +
-                   "  •  " + str(item.get("addon_id")) +
-                   "  •  v" + str(item.get("version")) for item in found]
-        selected = D.select("AIRx verified repositories found on website", options)
-        if selected < 0:
-            return
-        item = found[selected]
-        if D.yesno("Install this website repository?",
-                   str(item.get("name")) + "\\n" + str(item.get("zip_url")) +
-                   "\\n\\nAIRx verified the repository add-on manifest and ZIP structure. It has not performed a full security audit."):
-            download_and_install(item["zip_url"])
-    except DiscoveryError as exc:
-        D.ok("AIRx — Website Scanner", str(exc)[:300])
+    url = D.input("Website, add-on index or ZIP URL", defaultt="https://")
+    if url and url != "https://":
+        handle_source_url(url)
 
 
 def _internet_sources(data=None):
@@ -1101,6 +1087,10 @@ def refresh():
                             epg_updated += 1
                         else:
                             epg_failed += 1
+                if kind == "addon" and not rows and data.get(ident):
+                    failed += 1
+                    failures.append(str(label)[:60] + ": empty listing; previous titles kept")
+                    continue
                 data[ident] = rows
                 total_items += len(rows)
                 done += 1

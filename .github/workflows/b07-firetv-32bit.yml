@@ -30,7 +30,7 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: airx-b072-firetv-debug-keystore-v1
-      - name: Run catalog and adapter regression tests
+      - name: Run unified search, TV guide and catalog regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
         run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py tests/verify_firetv_apk.py
