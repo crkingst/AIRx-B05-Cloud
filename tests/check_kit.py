@@ -111,6 +111,7 @@ check(len(done)==1 and done[0][1]['succeeded'],'simulated directory completion s
 sys.argv[2]='?play=1';runpy.run_path(str(probe/'main.py'),run_name='__main__')
 check(len(resolved)==1 and resolved[0][1] and Path(resolved[0][2].path).is_file(),'simulated resolution points to real local media')
 check(log==['AIRX_B05_PROBE_LISTING_OK','AIRX_B05_PROBE_RESOLVED_OK'],'both probe markers emitted')
-print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
-
 check('epg_guide.py' in prep and 'load_xmltv' in (ROOT/'b07/main.py').read_text(encoding='utf-8'),'XMLTV guide parser is bundled and wired into Live TV')
+check('NOW / NEXT TV GUIDE' in main and 'Set / change XMLTV guide URL' in main,'Live TV menu exposes the guide and per-source EPG setup')
+check('playlist_epg_url' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'M3U url-tvg and x-tvg-url header fields are detected')
+print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
