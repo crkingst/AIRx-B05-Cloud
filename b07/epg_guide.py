@@ -1,0 +1,145 @@
+"""Small, bounded XMLTV reader for AIRx's source-aware Live TV guide."""
+import gzip
+import io
+import re
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+
+from internet_discovery import DiscoveryError, read_url, validate_url
+
+MAX_EPG_BYTES = 18 * 1024 * 1024
+MAX_PROGRAMMES = 8000
+PAST_SECONDS = 3 * 60 * 60
+FUTURE_SECONDS = 48 * 60 * 60
+
+
+def normalized(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+def _local_tag(tag):
+    return str(tag).rsplit("}", 1)[-1].casefold()
+
+
+def _child_text(element, name):
+    for child in element:
+        if _local_tag(child.tag) == name:
+            return " ".join("".join(child.itertext()).split())[:500]
+    return ""
+
+
+def parse_xmltv_time(value):
+    """Convert XMLTV timestamps with optional UTC offsets to Unix seconds."""
+    match = re.fullmatch(r"(\d{8}|\d{10}|\d{12}|\d{14})(?:\s*(Z|[+-]\d{4}))?", str(value or "").strip())
+    if not match:
+        return None
+    digits, zone = match.groups()
+    formats = {8: "%Y%m%d", 10: "%Y%m%d%H", 12: "%Y%m%d%H%M", 14: "%Y%m%d%H%M%S"}
+    try:
+        parsed = datetime.strptime(digits, formats[len(digits)])
+        if zone == "Z":
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        elif zone:
+            sign = 1 if zone[0] == "+" else -1
+            hours, minutes = int(zone[1:3]), int(zone[3:5])
+            if hours > 23 or minutes > 59:
+                return None
+            parsed = parsed.replace(tzinfo=timezone(sign * timedelta(hours=hours, minutes=minutes)))
+        else:
+            parsed = parsed.astimezone()
+        return int(parsed.timestamp())
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def parse_xmltv(raw, now=None):
+    """Read only near-term programmes and clear XML nodes as they are processed."""
+    if not isinstance(raw, bytes):
+        raw = str(raw).encode("utf-8")
+    if raw[:2] == b"\x1f\x8b":
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(MAX_EPG_BYTES + 1)
+        except OSError as exc:
+            raise DiscoveryError("The compressed TV guide could not be read.") from exc
+    if len(raw) > MAX_EPG_BYTES:
+        raise DiscoveryError("The TV guide exceeds AIRx's safe download limit.")
+    now = int(time.time() if now is None else now)
+    lower, upper = now - PAST_SECONDS, now + FUTURE_SECONDS
+    channels, name_index, programmes = {}, {}, {}
+    count = 0
+    try:
+        for _, element in ET.iterparse(io.BytesIO(raw), events=("end",)):
+            tag = _local_tag(element.tag)
+            if tag == "channel":
+                ident = normalized(element.attrib.get("id"))
+                if ident and ident not in channels and len(channels) < 5000:
+                    names = []
+                    for child in element:
+                        if _local_tag(child.tag) == "display-name":
+                            name = " ".join("".join(child.itertext()).split())[:180]
+                            if name and name not in names:
+                                names.append(name)
+                    channels[ident] = names
+                    for name in names:
+                        name_index.setdefault(normalized(name), ident)
+                element.clear()
+            elif tag == "programme":
+                channel = normalized(element.attrib.get("channel"))
+                start = parse_xmltv_time(element.attrib.get("start"))
+                stop = parse_xmltv_time(element.attrib.get("stop"))
+                title = _child_text(element, "title")
+                if channel and title and start is not None and stop is not None and start < stop and stop >= lower and start <= upper:
+                    programmes.setdefault(channel, []).append({
+                        "start": start, "stop": stop, "title": title[:180],
+                        "subtitle": _child_text(element, "sub-title")[:180],
+                        "desc": _child_text(element, "desc")[:360],
+                    })
+                    count += 1
+                    if count >= MAX_PROGRAMMES:
+                        element.clear()
+                        break
+                element.clear()
+    except ET.ParseError as exc:
+        raise DiscoveryError("The XMLTV guide is not valid XML.") from exc
+    if not programmes:
+        raise DiscoveryError("No current or upcoming programmes were found in this XMLTV guide.")
+    for entries in programmes.values():
+        entries.sort(key=lambda item: item["start"])
+    return {"channels": channels, "name_index": name_index, "programmes": programmes,
+            "loaded_at": now, "programme_count": count}
+
+
+def load_xmltv(url):
+    validate_url(url, allow_http=True)
+    raw, _, _ = read_url(url, MAX_EPG_BYTES, allow_http=True)
+    return parse_xmltv(raw)
+
+
+def channel_programmes(epg, tvg_id="", tvg_name="", channel_title=""):
+    if not isinstance(epg, dict):
+        return []
+    programmes = epg.get("programmes", {})
+    names = epg.get("name_index", {})
+    for candidate in (tvg_id, tvg_name, channel_title):
+        key = normalized(candidate)
+        if not key:
+            continue
+        if key in programmes:
+            return programmes[key]
+        channel_id = names.get(key)
+        if channel_id in programmes:
+            return programmes[channel_id]
+    return []
+
+
+def now_next(programmes, now=None):
+    now = int(time.time() if now is None else now)
+    current = next((item for item in programmes if item["start"] <= now < item["stop"]), None)
+    upcoming = next((item for item in programmes if item["start"] > now), None)
+    return current, upcoming
+
+
+def format_clock(timestamp):
+    return datetime.fromtimestamp(int(timestamp)).astimezone().strftime("%I:%M %p").lstrip("0")

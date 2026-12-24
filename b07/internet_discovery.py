@@ -530,10 +530,42 @@ def parse_media_feed(raw, url, content_type=""):
     return rows
 
 
-def load_media_feed(url):
+def playlist_epg_url(raw, playlist_url):
+    """Read an XMLTV URL from common M3U header attributes."""
+    if not isinstance(raw, bytes):
+        raw = str(raw).encode("utf-8")
+    if raw[:2] == b"\x1f\x8b":
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                raw = stream.read(MAX_INDEX + 1)
+        except OSError:
+            return ""
+    text = raw.decode("utf-8-sig", "replace")
+    for line in text.splitlines()[:20]:
+        if not line.lstrip().upper().startswith("#EXTM3U"):
+            continue
+        attrs = re.findall(r"""(?:url-tvg|x-tvg-url|tvg-url)\s*=\s*["']([^"']+)["']""", line, re.I)
+        for value in attrs:
+            for candidate in re.split(r"[,;]", value):
+                candidate = urljoin(playlist_url, candidate.strip())
+                try:
+                    validate_url(candidate, allow_http=True)
+                    return candidate
+                except DiscoveryError:
+                    continue
+    return ""
+
+
+def load_media_feed_details(url):
     validate_url(url, allow_http=True)
     raw, final_url, content_type = read_url(url, MAX_INDEX, allow_http=True)
-    return parse_media_feed(raw, final_url, content_type), final_url
+    rows = parse_media_feed(raw, final_url, content_type)
+    return rows, final_url, playlist_epg_url(raw, final_url)
+
+
+def load_media_feed(url):
+    rows, final_url, _ = load_media_feed_details(url)
+    return rows, final_url
 
 
 def search_radio_stations(query, limit=20):
