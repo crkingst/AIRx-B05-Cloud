@@ -606,33 +606,41 @@ def _internet_sources(data=None):
             isinstance(item.get("url"), str) and isinstance(item.get("id"), str)] if isinstance(sources, list) else []
 
 
-def _add_feed_url(url, name=None, rows=None, final_url=None):
+def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None):
     if rows is None or final_url is None:
-        rows, final_url = load_media_feed(url.strip())
+        rows, final_url, detected_epg = load_media_feed_details(url.strip())
+        if epg_url is None:
+            epg_url = detected_epg
     data = read_cache()
     sources = _internet_sources(data)
     ident = feed_id(final_url)
+    existing = next((source for source in sources if source.get("id") == ident), {})
     label = (name or "").strip() or urlsplit(final_url).hostname or "Internet feed"
+    playlist_epg = str(epg_url or "")
+    manual = bool(existing.get("epg_manual", False))
+    guide_url = existing.get("epg_url", "") if manual else playlist_epg
     item = {"id": ident, "url": final_url, "name": label[:100], "enabled": True,
-            "last_checked": __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime()),
+            "playlist_epg_url": playlist_epg, "epg_url": guide_url,
+            "epg_manual": manual,
+            "last_checked": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
             "last_count": len(rows)}
     sources = [source for source in sources if source.get("id") != ident]
     sources.append(item)
     data["_internet_sources"] = sources
     data[ident] = rows
     write_cache(data)
-    notify("Added " + label[:55] + " — " + str(len(rows)) + " playable entries")
+    guide_note = " with automatic TV guide" if guide_url else ""
+    notify("Added " + label[:45] + " — " + str(len(rows)) + " channels" + guide_note)
     return len(rows)
-
 
 def add_internet_source():
     url = D.input("Live TV M3U / M3U8 playlist URL", defaultt="https://")
     if not url:
         return
     try:
-        rows, final_url = load_media_feed(url.strip())
+        rows, final_url, epg_url = load_media_feed_details(url.strip())
         name = D.input("Name this Live TV playlist", defaultt=urlsplit(final_url).hostname or "Live TV playlist")
-        _add_feed_url(final_url, name, rows, final_url)
+        _add_feed_url(final_url, name, rows, final_url, epg_url)
     except DiscoveryError as exc:
         D.ok("AIRx — Add Internet Source", str(exc)[:280])
 
@@ -656,39 +664,58 @@ def manage_internet_sources():
         return
     options = [str(item.get("name") or item["url"]) +
                ("  •  ON" if item.get("enabled", True) else "  •  OFF") +
-               "  •  " + str(item.get("last_count", 0)) + " items" for item in sources]
+               "  •  " + str(item.get("last_count", 0)) + " channels" +
+               ("  •  EPG" if item.get("epg_url") else "  •  NO EPG")
+               for item in sources]
     selected = D.select("Saved Live TV playlists", options)
     if selected < 0:
         return
     item = sources[selected]
-    actions = ["Refresh this source now",
+    actions = ["Refresh this source and guide",
+               "Set / change XMLTV guide URL",
+               "Use playlist automatic guide URL",
+               "Disable guide data",
                "Disable source" if item.get("enabled", True) else "Enable source",
                "Remove saved source",
                "Open source URL"]
     action = D.select(str(item.get("name") or "Internet source"), actions)
     if action == 0:
         try:
-            rows, final_url = load_media_feed(item["url"])
+            rows, final_url, detected_epg = load_media_feed_details(item["url"])
+            item["url"] = final_url
+            item["playlist_epg_url"] = detected_epg
+            if not item.get("epg_manual"):
+                item["epg_url"] = detected_epg
             data[item["id"]] = rows
             item["last_count"] = len(rows)
-            item["last_checked"] = __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime())
+            item["last_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+            guide_note = ""
+            if item.get("epg_url"):
+                guide_note = ("\nTV guide refreshed." if _refresh_source_guide(data, item)
+                              else "\nTV guide unavailable; previous guide retained.")
             write_cache(data)
-            D.ok("AIRx", "Source refreshed.\\nPlayable entries: " + str(len(rows)))
+            D.ok("AIRx", "Source refreshed.\nPlayable entries: " + str(len(rows)) + guide_note)
         except DiscoveryError as exc:
-            D.ok("AIRx", "Source refresh failed.\\n" + str(exc)[:220])
+            D.ok("AIRx", "Source refresh failed.\n" + str(exc)[:220])
     elif action == 1:
+        set_source_epg(item, data, "manual")
+    elif action == 2:
+        set_source_epg(item, data, "playlist")
+    elif action == 3:
+        set_source_epg(item, data, "disable")
+    elif action == 4:
         item["enabled"] = not bool(item.get("enabled", True))
         write_cache(data)
         notify("Internet source state updated")
-    elif action == 2:
-        if D.yesno("Remove internet source?", str(item.get("name")) + "\\nThis removes its saved catalog entries from AIRx." ):
+    elif action == 5:
+        if D.yesno("Remove internet source?", str(item.get("name")) + "\nThis removes its saved catalog entries from AIRx."):
             data["_internet_sources"] = [source for source in sources if source.get("id") != item["id"]]
             data.pop(item["id"], None)
+            data.setdefault("_epg_data", {}).pop(item["id"], None)
             write_cache(data)
             notify("Internet source removed")
-    elif action == 3:
+    elif action == 6:
         D.ok("AIRx — Source URL", item["url"])
-
 
 def official_addons():
     xbmc.executebuiltin("ActivateWindow(addonbrowser,addons://all/)")
@@ -838,7 +865,7 @@ def refresh():
     total_tasks = len(ids) + len(sources)
     if not D.yesno("Refresh all entertainment feeds",
                    "AIRx will scan " + str(len(ids)) + " Kodi video add-ons and " +
-                   str(len(sources)) + " saved internet playlists. Continue?"):
+                   str(len(sources)) + " saved internet playlists and their configured TV guides. Continue?"):
         return
     monitor = xbmc.Monitor()
     progress = xbmcgui.DialogProgress()
@@ -846,6 +873,8 @@ def refresh():
     done = 0
     failed = 0
     total_items = 0
+    epg_updated = 0
+    epg_failed = 0
     try:
         tasks = [("addon", ident, enabled[ident]) for ident in ids]
         tasks += [("feed", source["id"], source.get("name") or source["url"]) for source in sources]
@@ -861,10 +890,20 @@ def refresh():
                         break
                 else:
                     source = next(item for item in sources if item["id"] == ident)
-                    rows, final_url = load_media_feed(source["url"])
+                    rows, final_url, detected_epg = load_media_feed_details(source["url"])
                     source["url"] = final_url
+                    source["playlist_epg_url"] = detected_epg
+                    if not source.get("epg_manual"):
+                        source["epg_url"] = detected_epg
                     source["last_count"] = len(rows)
-                    source["last_checked"] = __import__("time").strftime("%Y-%m-%d %H:%M UTC", __import__("time").gmtime())
+                    source["last_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+                    if source.get("epg_url"):
+                        progress.update(int(i * 100 / max(1, total_tasks)),
+                                        "Loading TV guide: " + str(label)[:70])
+                        if _refresh_source_guide(data, source):
+                            epg_updated += 1
+                        else:
+                            epg_failed += 1
                 data[ident] = rows
                 total_items += len(rows)
                 done += 1
@@ -873,13 +912,15 @@ def refresh():
         data["_internet_sources"] = _internet_sources(data)
         write_cache(data)
     except Exception as exc:
-        D.ok("AIRx", "Library refresh could not be saved.\\n" + str(exc)[:220])
+        D.ok("AIRx", "Library refresh could not be saved.\n" + str(exc)[:220])
     finally:
         progress.close()
     D.ok("AIRx — Library Refresh",
-         "Sources scanned: " + str(done) + "\\nPlayable entries indexed: " +
-         str(total_items) + "\\nSources unavailable: " + str(failed) +
-         "\\n\\nSome providers limit what they expose. Streams may be region-restricted or unavailable.")
+         "Sources scanned: " + str(done) + "\nPlayable entries indexed: " +
+         str(total_items) + "\nSources unavailable: " + str(failed) +
+         "\nTV guides updated: " + str(epg_updated) +
+         "\nTV guides unavailable: " + str(epg_failed) +
+         "\n\nSome providers limit what they expose. Streams may be region-restricted or unavailable.")
 
 def catalog():
     data = read_cache()
@@ -991,9 +1032,10 @@ def show(items):
         key = group_id(item)
         entry = xbmcgui.ListItem(label=("★ " if key in favorites else "") + label)
         entry.setArt({"icon": "DefaultFolder.png"})
-        entry.addContextMenuItems([
-            ("AIRx — Select multiple favorites", "RunPlugin(" + route("bulk_favorites_context", view=view, initial=key) + ")")
-        ])
+        menu = [("AIRx — Select multiple favorites", "RunPlugin(" + route("bulk_favorites_context", view=view, initial=key) + ")")]
+        if item.get("category") == "Live TV":
+            menu.append(("AIRx — View channel schedule", "RunPlugin(" + route("channel_schedule", key=key) + ")"))
+        entry.addContextMenuItems(menu)
         xbmcplugin.addDirectoryItem(HANDLE, route("play_options", key=key), entry, True)
     if not items:
         notify("No indexed video titles yet — add a video source and Refresh All Feeds")
@@ -1060,6 +1102,10 @@ def dispatch(action):
         addons_menu()
     elif action == "live_tv":
         live_tv()
+    elif action == "channel_schedule":
+        show_channel_schedule(ARGS.get("key", [""])[0])
+    elif action == "refresh_guide":
+        refresh_guide_data()
     elif action == "official_addons":
         official_addons()
     elif action == "github_search":
