@@ -585,7 +585,7 @@ def playlist_epg_urls(raw, playlist_url):
     # When US-specific feeds exist, use those first so US Favorites Guide refreshes
     # remain practical and include local and sports listings.
     us_feeds = [url for url in urls if re.search(
-        r"/epg_ripper_US(?:_LOCALS\d*|_SPORTS\d*)?\.xml(?:\.gz)?$",
+        r"/epg_ripper_US(?:\d*|_LOCALS\d*|_SPORTS\d*)\.xml(?:\.gz)?$",
         urlsplit(url).path, re.I)]
     if us_feeds:
         return us_feeds[:12]
