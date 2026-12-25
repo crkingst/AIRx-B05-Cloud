@@ -20,12 +20,14 @@ def is_live_channel(item):
 
 def active_playlist_position(rows, playlist_size, position, marker_key="", playing=False, current_key=""):
     """Resolve AIRx's saved favorite index even while Kodi is buffering or updating."""
-    if not isinstance(rows, list) or not rows or playlist_size != len(rows):
+    if not isinstance(rows, list) or not rows:
         return None
     if current_key:
         for index, row in enumerate(rows):
             if row.get("key") == current_key:
                 return index
+    if playlist_size != len(rows):
+        return None
     if not playing or not isinstance(position, int) or not 0 <= position < len(rows):
         return None
     if marker_key and marker_key == rows[position].get("key"):

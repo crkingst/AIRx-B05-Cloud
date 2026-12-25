@@ -24,8 +24,7 @@ CHANNEL_ACTIONS = ("next", "prev", "ch_next", "ch_prev")
 FALLBACKS = {
     "next": "ChapterOrBigStepForward", "prev": "ChapterOrBigStepBack",
     "ch_next": "SkipNext", "ch_prev": "SkipPrevious",
-    "info": "Info", "back": "Back", "fullscreen": "Fullscreen",
-    "guide": "ActivateWindow(TVGuide)"
+    "info": "Info", "back": "Back", "fullscreen": "Fullscreen"
 }
 
 
@@ -95,12 +94,10 @@ def start_cable(lineup, key):
     pos = next((i for i, row in enumerate(lineup) if row["key"] == key), 0)
     clear_session()
     playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
-    rows = []
-    for row in lineup:
-        rows.append({
-            "key": row["key"], "title": row["title"], "path": row["path"],
-            "programmes": row.get("programmes", [])
-        })
+    rows = [{
+        "key": row["key"], "title": row["title"], "path": row["path"],
+        "programmes": row.get("programmes", [])
+    } for row in lineup]
     _populate_playlist(playlist, rows)
     w = window()
     w.setProperty(PROP, json.dumps(rows, ensure_ascii=False))
@@ -111,8 +108,7 @@ def start_cable(lineup, key):
 
 
 def active_session():
-    """Use AIRx's own current-key marker, not Kodi's optional ListItem/JSON-RPC fields."""
-    import xbmc
+    """Resolve the current favorite from AIRx state, independent of Kodi playlist metadata."""
     try:
         w = window()
         rows = json.loads(w.getProperty(PROP) or "[]")
@@ -120,26 +116,25 @@ def active_session():
             return None
         if any(not isinstance(row, dict) or not row.get("key") or not row.get("path") for row in rows):
             return None
-        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
-        if playlist.size() != len(rows):
-            _populate_playlist(playlist, rows)
-        current_key = w.getProperty(CURRENT)
-        pos = active_playlist_position(rows, playlist.size(), playlist.getposition(),
-                                       "", False, current_key)
+        current_key = w.getProperty(CURRENT) or last_channel()
+        pos = active_playlist_position(rows, 0, -1, "", False, current_key)
         if pos is None:
-            pos = 0
-            current_key = rows[pos]["key"]
-            w.setProperty(CURRENT, current_key)
-        return rows, pos, playlist
+            return None
+        if not w.getProperty(CURRENT):
+            w.setProperty(CURRENT, rows[pos]["key"])
+        return rows, pos
     except Exception:
         return None
 
 
 def fallback(action):
     import xbmc
+    if action == "guide":
+        xbmc.executebuiltin("RunPlugin(plugin://" + ADDON + "/?action=favorite_guide)")
+        return
     command = FALLBACKS.get(action)
     if command:
-        xbmc.executebuiltin(command if command.startswith("ActivateWindow(") else "Action(" + command + ")")
+        xbmc.executebuiltin("Action(" + command + ")")
 
 
 def run(action):
@@ -159,7 +154,7 @@ def run(action):
         fallback(action)
         return
 
-    rows, pos, playlist = active
+    rows, pos = active
     if action == "guide":
         remember(rows[pos]["key"])
         clear_session()
@@ -189,7 +184,9 @@ def run(action):
     w.setProperty(LOCK, str(time.monotonic() + 0.7))
     w.setProperty(CURRENT, rows[target]["key"])
     remember(rows[target]["key"])
-    xbmc.Player().play(playlist, startpos=target)
+    # Play the selected URL directly; the persistent AIRx favorite lineup remains
+    # authoritative even if Kodi changes or drops its internal playlist position.
+    xbmc.Player().play(rows[target]["path"])
     banner(rows, target)
 
 

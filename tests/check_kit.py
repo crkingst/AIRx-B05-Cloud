@@ -56,6 +56,7 @@ check('index_provider' in runtime and 'MAX_INDEX_DEPTH' in runtime,'feed refresh
 check('refresh_due_guides()' in main and 'AIRx FAVORITES TV GUIDE' in main,'favorites guide refreshes XMLTV schedules and shows its full channel list')
 remote=(ROOT/'b07/cable_remote.py').read_text(encoding='utf-8')
 check('active_playlist_position' in remote and 'AIRx.CableCurrent.v1' in remote,'Cable Mode tracks the current favorite independently of Kodi player metadata')
+check('xbmc.Player().play(rows[target]["path"])' in remote,'channel switching plays the next favorite directly without depending on Kodi playlist position')
 check('if action in CHANNEL_ACTIONS:' in remote,'channel-up/down never fall through to Kodi menu/skip navigation')
 check('https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8' in main and 'Free-TV M3U (US filter)' in main,'Free-TV M3U is preloaded and uses the US-only playlist import flow')
 check('epg_ripper_US_LOCALS' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8') and 'return us_feeds[:12]' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'large M3U guide headers prioritize US EPG feeds and avoid excessive international downloads')
