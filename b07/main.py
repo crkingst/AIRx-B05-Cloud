@@ -1897,11 +1897,20 @@ def simple_source():
 
 
 TEST_SOURCE_PRESETS = (
+    # Five repositories already present in the previous personal test build.
     ("The Crew", "https://team-crew.github.io/"),
     ("JewRepo", "https://jewbmx.github.io/"),
     ("Umbrella", "https://umbrellaplug.github.io/"),
     ("SlyGuy", "https://slyguy.uk/"),
-    ("Diggz", "https://nebulous42069.github.io/diggz/"),
+    ("Diggz Repository", "https://nebulous42069.github.io/diggz/"),
+    # Five additional sources requested for this personal test build.
+    ("Forge Releases", "https://silencebob2.github.io/forge-releases/"),
+    ("Diggz (TinyURL)", "https://tinyurl.com/diggz123"),
+    ("MediaFusion", "https://mhdzumair.github.io/MediaFusion"),
+    ("Jacktook", "https://sam-max.github.io/repository.jacktook"),
+    ("Unhinged Themes", "https://unhingedthemes.github.io"),
+    # Public M3U playlist; the import flow offers US-only filtering.
+    ("Free-TV M3U (US filter)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
 )
 
 def preloaded_test_sources():

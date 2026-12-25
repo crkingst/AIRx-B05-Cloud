@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.10' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.11' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.10' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.11' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -54,7 +54,11 @@ check("github_manager.py" in prep,'GitHub repository manager is bundled into the
 check('manage_repositories' in main and 'manage_sources' in main and 'github_search' in main and 'featured_repositories' in main,'AIRx exposes GitHub, installed repository and media source managers')
 check('index_provider' in runtime and 'MAX_INDEX_DEPTH' in runtime,'feed refresh recursively indexes nested add-on sections')
 check('refresh_due_guides()' in main and 'AIRx FAVORITES TV GUIDE' in main,'favorites guide refreshes XMLTV schedules and shows its full channel list')
-check('active_playlist_position' in (ROOT/'b07/cable_remote.py').read_text(encoding='utf-8'),'Cable Mode validates its active playlist without optional JSON-RPC fields')
+remote=(ROOT/'b07/cable_remote.py').read_text(encoding='utf-8')
+check('active_playlist_position' in remote and 'AIRx.CableCurrent.v1' in remote,'Cable Mode tracks the current favorite independently of Kodi player metadata')
+check('if action in CHANNEL_ACTIONS:' in remote,'channel-up/down never fall through to Kodi menu/skip navigation')
+check('https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8' in main and 'Free-TV M3U (US filter)' in main,'Free-TV M3U is preloaded and uses the US-only playlist import flow')
+check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/','https://tinyurl.com/diggz123','https://mhdzumair.github.io/MediaFusion','https://sam-max.github.io/repository.jacktook','https://unhingedthemes.github.io')),'five additional requested test repositories are preloaded')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
 check(len(buttons)==6 and len(ids)==6,'six direct main controls, no duplicate IDs')

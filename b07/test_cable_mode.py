@@ -22,6 +22,8 @@ class CableTests(unittest.TestCase):
         self.assertIsNone(active_playlist_position(rows,2,1,"a",True))
         self.assertIsNone(active_playlist_position(rows,2,1,"b",False))
         self.assertIsNone(active_playlist_position(rows,1,1,"b",True))
+        self.assertEqual(active_playlist_position(rows,2,-1,"",False,"b"),1)
+        self.assertIsNone(active_playlist_position(rows,2,-1,"",False,"missing"))
 
     def test_wrap(self):
         self.assertEqual(next_position(2,3,1),0)

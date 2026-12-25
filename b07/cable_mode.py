@@ -18,15 +18,19 @@ def is_live_channel(item):
     return False
 
 
-def active_playlist_position(rows, playlist_size, position, marker_key, playing):
-    """Accept only the currently playing item from AIRx's marked favorites playlist."""
-    if not playing or not isinstance(rows, list) or not rows:
+def active_playlist_position(rows, playlist_size, position, marker_key="", playing=False, current_key=""):
+    """Resolve AIRx's saved favorite index even while Kodi is buffering or updating."""
+    if not isinstance(rows, list) or not rows or playlist_size != len(rows):
         return None
-    if playlist_size != len(rows) or not isinstance(position, int) or not 0 <= position < len(rows):
+    if current_key:
+        for index, row in enumerate(rows):
+            if row.get("key") == current_key:
+                return index
+    if not playing or not isinstance(position, int) or not 0 <= position < len(rows):
         return None
-    if not marker_key or marker_key != rows[position].get("key"):
-        return None
-    return position
+    if marker_key and marker_key == rows[position].get("key"):
+        return position
+    return None
 
 
 def favorite_lineup(items, favorites):
