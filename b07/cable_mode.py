@@ -1,12 +1,40 @@
 """Pure favorite-channel ordering and wraparound helpers."""
 from smartlibrary import group_id, source_allowed
 
+def is_live_channel(item):
+    """Recognize live channels even when their display category is Sports."""
+    if item.get("category") == "Live TV":
+        return True
+    for source in item.get("sources", []):
+        if not isinstance(source, dict):
+            continue
+        kind = str(source.get("type") or source.get("mediatype") or "").strip().casefold().replace("-", "_")
+        if source.get("media_class") == "live_tv" or source.get("is_live") is True:
+            return True
+        if kind in ("live_tv", "tv_channel", "channel", "tvchannel"):
+            return True
+        if source.get("tvg_id") or source.get("tvg_name"):
+            return True
+    return False
+
+
+def active_playlist_position(rows, playlist_size, position, marker_key, playing):
+    """Accept only the currently playing item from AIRx's marked favorites playlist."""
+    if not playing or not isinstance(rows, list) or not rows:
+        return None
+    if playlist_size != len(rows) or not isinstance(position, int) or not 0 <= position < len(rows):
+        return None
+    if not marker_key or marker_key != rows[position].get("key"):
+        return None
+    return position
+
+
 def favorite_lineup(items, favorites):
     favorites = set(favorites)
     result = []
     seen = set()
     for item in items:
-        if item.get("category") != "Live TV":
+        if not is_live_channel(item):
             continue
         key = group_id(item)
         if key not in favorites or key in seen:
