@@ -1,7 +1,7 @@
-name: AIRx Media Center B07.9 Personal Source Test Toshiba 32V35U Fire TV ARMv7
+name: AIRx Media Center B07.9.1 Personal Guide and Cable Fix Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b079-personal-source-test]
+    branches: [b079-personal-guide-fix]
     paths:
       - '.github/workflows/b079-firetv-32bit.yml'
       - 'build_firetv_b07.sh'
@@ -16,11 +16,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b079-personal-source-test-armv7
+  group: airx-b079-personal-guide-fix-armv7
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b079-personal-source-test' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b079-personal-guide-fix' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -30,7 +30,7 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: airx-b072-firetv-debug-keystore-v1
-      - name: Run World Source Hunter, cable mode, smart search, TV guide and catalog regression tests
+      - name: Run GitHub discovery, all-favorites guide and cable remote regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
         run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py b07/cable_mode.py b07/cable_remote.py b07/world_source_hunter.py tests/verify_firetv_apk.py
@@ -41,11 +41,11 @@ jobs:
       - name: Build native 32-bit ARMv7 AIRx B07.9 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B07.9 test package
+      - name: Upload Toshiba Fire TV B07.9.1 guide and cable fix package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B07.9-Personal-Test-Toshiba-32V35U-FireTV-ARMv7
+          name: AIRx-B07.9.1-Personal-Guide-Cable-Fix-Toshiba-32V35U-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
