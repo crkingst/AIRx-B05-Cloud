@@ -8,8 +8,8 @@ from datetime import datetime, timedelta, timezone
 
 from internet_discovery import DiscoveryError, read_url, validate_url
 
-MAX_EPG_BYTES = 18 * 1024 * 1024
-MAX_PROGRAMMES = 8000
+MAX_EPG_BYTES = 32 * 1024 * 1024
+MAX_PROGRAMMES = 30000
 PAST_SECONDS = 3 * 60 * 60
 FUTURE_SECONDS = 48 * 60 * 60
 
@@ -22,10 +22,14 @@ def _local_tag(tag):
     return str(tag).rsplit("}", 1)[-1].casefold()
 
 
+def clean_guide_text(value):
+    text = re.sub(r"\[/?(?:COLOR|B|I|UPPERCASE|LOWERCASE)(?: [^\]]*)?\]", "", str(value or ""), flags=re.I)
+    return " ".join("".join(c for c in text if c.isprintable() or c.isspace()).split())
+
 def _child_text(element, name):
     for child in element:
         if _local_tag(child.tag) == name:
-            return " ".join("".join(child.itertext()).split())[:500]
+            return clean_guide_text("".join(child.itertext()))[:500]
     return ""
 
 
@@ -163,14 +167,16 @@ def combined_channel_programmes(guides, sources, title, now=None):
         if guide:
             rows = channel_programmes(guide, source.get("tvg_id",""),source.get("tvg_name",""),title)
             if rows:
-                return rows
+                ident = normalized(source.get("tvg_id"))
+                extra = [g.get("programmes", {}).get(ident, []) for g in active.values()] if ident else []
+                return merge_schedule([rows]+extra)
     for source in sources:
         ident = normalized(source.get("tvg_id"))
         if ident:
             matches = [g.get("programmes",{}).get(ident) for g in active.values()]
             matches = [r for r in matches if r]
             if matches:
-                return max(matches,key=len)
+                return merge_schedule(matches)
     names = {normalized(title)} | {normalized(s.get("tvg_name")) for s in sources}
     names.discard("")
     matches = {}
@@ -180,5 +186,38 @@ def combined_channel_programmes(guides, sources, title, now=None):
             if ident and guide.get("programmes",{}).get(ident):
                 matches.setdefault(ident,[]).append(guide["programmes"][ident])
     if len(matches)==1:
-        return max(next(iter(matches.values())),key=len)
+        return merge_schedule(next(iter(matches.values())))
     return []
+
+
+def merge_schedule(lists):
+    """Fill missing time intervals without duplicating or overriding priority listings."""
+    result = []
+    seen = set()
+    for rows in lists:
+        for p in rows:
+            key = (p.get("start"), p.get("stop"), normalized(p.get("title")))
+            if key in seen:
+                continue
+            if any(p["start"] < other["stop"] and p["stop"] > other["start"] for other in result):
+                continue
+            result.append(p)
+            seen.add(key)
+    return sorted(result, key=lambda p:p["start"])
+
+def combine_epgs(guides):
+    channels, names, schedules = {}, {}, {}
+    for guide in guides:
+        for ident, labels in guide.get("channels", {}).items():
+            channels[ident] = list(dict.fromkeys(channels.get(ident, []) + labels))
+        for name, ident in guide.get("name_index", {}).items():
+            if name not in names:
+                names[name] = ident
+            elif names[name] != ident:
+                names[name] = None
+        for ident, rows in guide.get("programmes", {}).items():
+            schedules.setdefault(ident, []).append(rows)
+    programmes = {ident:merge_schedule(rows) for ident,rows in schedules.items()}
+    return {"channels":channels, "name_index":names, "programmes":programmes,
+            "loaded_at":max(g["loaded_at"] for g in guides),
+            "programme_count":sum(map(len,programmes.values()))}

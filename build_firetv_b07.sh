@@ -45,7 +45,7 @@ git clone --depth 1 --branch "$TAG" https://github.com/xbmc/xbmc.git "$SRC"
 python3 "$KIT/prepare_source.py" "$SRC"
 git -C "$SRC" add -N addons/plugin.video.airxelite
 git -C "$SRC" diff --binary > "$OUT/AIRx_B07_9_FireTV_source_changes.patch"
-printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.8\nTarget ABI: %s\nTarget device: Toshiba 32V35U / AFTHA002 (Fire OS 7)\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B07_9_FireTV_build_target.txt"
+printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.9\nTarget ABI: %s\nTarget device: Toshiba 32V35U / AFTHA002 (Fire OS 7)\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B07_9_FireTV_build_target.txt"
 python3 "$KIT/tests/check_kit.py"
 (cd "$KIT/b07" && python3 -m unittest discover -v)
 bash "$KIT/fetch_example.sh"

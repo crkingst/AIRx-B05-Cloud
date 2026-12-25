@@ -101,7 +101,7 @@ def merge(listings, enabled):
     for provider, rows in listings.items():
         if provider not in enabled or not isinstance(rows, list):
             continue
-        for row in rows[:5000]:
+        for row in rows[:10000]:
             if not isinstance(row, dict) or row.get("filetype") != "file":
                 continue
             row_kind = normalized(row.get("type") or row.get("mediatype"))
@@ -118,6 +118,53 @@ def merge(listings, enabled):
                 "category": category_for(row), "sources": []})
             if not any(s["provider"] == provider and s["file"] == path for s in group["sources"]):
                 group["sources"].append(row)
+    # Merge repeated identical channels with unambiguous matching country/name,
+    # retaining alternate streams and the original canonical ID when present.
+    buckets = {}
+    for key,g in list(groups.items()):
+        if g["category"] != "Live TV":
+            continue
+        sources = g["sources"]
+        countries = {normalized(s.get("country")) for s in sources if s.get("country")}
+        countries = {"us" if c in ("usa","united states","united states of america") else c for c in countries}
+        if len(countries) != 1:
+            continue
+        markets = {normalized(s.get("market") or s.get("city")) for s in sources if s.get("market") or s.get("city")}
+        if len(markets) > 1:
+            continue
+        title = re.sub(r"\s+(?:fhd|uhd|hd|sd|4k|1080p|720p)$", "", normalized(g["title"]))
+        alias = (title, next(iter(countries)), next(iter(markets), ""))
+        buckets.setdefault(alias, []).append(key)
+    for keys in buckets.values():
+        if len(keys) < 2:
+            continue
+        # Keep distinct explicitly identified stations rather than guessing.
+        ids = {k[2] for k in keys if len(k)>2 and k[1]=="id"}
+        if len(ids)>1:
+            continue
+        primary = next((k for k in keys if k[1]=="id"), keys[0])
+        target = groups[primary]
+        for key in keys:
+            if key == primary:
+                continue
+            existing = {(s["provider"],s["file"]) for s in target["sources"]}
+            target["sources"].extend(s for s in groups[key]["sources"] if (s["provider"],s["file"]) not in existing)
+            target.setdefault("_previous_ids", []).append(group_id(groups[key]))
+            del groups[key]
+    # Exact same direct playback URL is a duplicate even without a title/year ID.
+    seen_urls = {}
+    for key,g in list(groups.items()):
+        urls = {s["file"] for s in g["sources"] if s["file"].startswith(("https://","http://"))}
+        prior = next((seen_urls[(g["category"],u)] for u in sorted(urls) if (g["category"],u) in seen_urls), None)
+        if prior is not None and prior in groups:
+            target = groups[prior]
+            existing = {(s["provider"],s["file"]) for s in target["sources"]}
+            target["sources"].extend(s for s in g["sources"] if (s["provider"],s["file"]) not in existing)
+            target.setdefault("_previous_ids", []).extend([group_id(g)]+g.get("_previous_ids", []))
+            del groups[key]
+            key = prior
+        for u in urls:
+            seen_urls[(g["category"],u)] = key
     return sorted(groups.values(), key=lambda x: (normalized(x["title"]), str(x["key"])))
 
 def rank(sources, observations=None, max_height=2160):

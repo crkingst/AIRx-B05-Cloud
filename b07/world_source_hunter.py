@@ -18,9 +18,9 @@ MAX_TREE_ENTRIES = 12000
 BLOCK_TERMS = ("adult", "porn", "xxx", "warez", "torrent", "debrid", "crack")
 SEARCH_PLAN = {
     "us_live_tv": (
-        "iptv in:name,description,readme",
-        "m3u in:name,description,readme",
         "US IPTV in:name,description,readme",
+        "USA M3U in:name,description,readme",
+        "United States live TV playlist in:name,description,readme",
     ),
     "movies_series": (
         "plugin.video in:name,description,readme",
@@ -165,7 +165,9 @@ def region_hint(repo_name, description, path):
 def is_us_channel(row):
     value = str(row.get("country") or row.get("tvg_country") or row.get("tvg-country") or "").strip()
     if not value:
-        return False
+        ident = str(row.get("tvg_id") or row.get("tvg-id") or "").casefold()
+        group = str(row.get("genre") or "").strip().casefold()
+        return ident.endswith(".us") or bool(re.match(r"^(?:us|usa|united states)(?:\b|[|:])", group))
     tokens = [x.strip().casefold() for x in re.split(r"[,;|/]", value) if x.strip()]
     return any(x in ("us", "usa", "united states", "united states of america", "us - united states") for x in tokens)
 

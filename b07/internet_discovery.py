@@ -24,7 +24,7 @@ MAX_INDEX = 18 * 1024 * 1024
 MAX_ARCHIVE = 60 * 1024 * 1024
 MAX_FILES = 5000
 MAX_UNPACKED = 180 * 1024 * 1024
-MAX_PLAYLIST_ROWS = 3000
+MAX_PLAYLIST_ROWS = 10000
 
 
 class DiscoveryError(Exception):
@@ -406,7 +406,8 @@ def _m3u_rows(text):
         if not line:
             continue
         if line.upper().startswith("#EXTINF:"):
-            meta, sep, label = line.partition(",")
+            parts = re.split(r""",(?=(?:[^\x22]*\x22[^\x22]*\x22)*[^\x22]*$)""", line, maxsplit=1)
+            meta, sep, label = parts[0], len(parts) > 1, parts[1] if len(parts) > 1 else ""
             title = label.strip() if sep else ""
             attrs = {key.casefold(): value.strip() for key, value in
                      re.findall(r"""([\w-]+)\s*=\s*["']([^"']*)["']""", meta)}
@@ -428,6 +429,13 @@ def _m3u_rows(text):
                 token in group_low for token in ("movie", "movies", "film", "cinema", "vod movies"))
             is_series = stream_type in ("series", "tvshow", "episode", "tv series") or any(
                 token in group_low for token in ("tv series", "series", "episodes", "tv shows"))
+            explicit_live = stream_type in ("live", "live_tv", "channel") or (bool(attrs.get("tvg-id")) and not stream_type in ("movie", "movies", "vod", "series", "tvshow", "episode", "tv series") and not any(t in group_low for t in ("vod", "tv series", "episodes")))
+            if not explicit_live and not is_movie and not is_series and re.search(r"(?i)\bS\d{1,2}E\d{1,3}\b", title):
+                is_series = True
+            if explicit_live:
+                is_movie = is_series = False
+            if is_series:
+                is_movie = False
             if not is_audio:
                 name = title or attrs.get("tvg-name") or parsed.path.rsplit("/", 1)[-1] or parsed.hostname
                 section = "Movies" if is_movie else ("TV Series" if is_series else "Live TV")
@@ -436,6 +444,7 @@ def _m3u_rows(text):
                 rows.append({
                     "filetype": "file", "file": line, "title": name[:180],
                     "label": name[:180], "genre": group[:100], "section": section,
+                    "year": int(re.search(r"\((19\d{2}|20\d{2})\)\s*$", name).group(1)) if is_movie and re.search(r"\((19\d{2}|20\d{2})\)\s*$", name) else 0,
                     "type": media_type, "media_class": media_class, "is_live": not (is_movie or is_series),
                     "tvg_id": attrs.get("tvg-id", "")[:180],
                     "tvg_name": attrs.get("tvg-name", "")[:180],
@@ -545,7 +554,7 @@ def parse_media_feed(raw, url, content_type=""):
     return rows
 
 
-def playlist_epg_url(raw, playlist_url):
+def playlist_epg_urls(raw, playlist_url):
     """Read an XMLTV URL from common M3U header attributes."""
     if not isinstance(raw, bytes):
         raw = str(raw).encode("utf-8")
@@ -554,7 +563,8 @@ def playlist_epg_url(raw, playlist_url):
             with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
                 raw = stream.read(MAX_INDEX + 1)
         except OSError:
-            return ""
+            return []
+    urls = []
     text = raw.decode("utf-8-sig", "replace")
     for line in text.splitlines()[:20]:
         if not line.lstrip().upper().startswith("#EXTM3U"):
@@ -567,17 +577,22 @@ def playlist_epg_url(raw, playlist_url):
                 candidate = urljoin(playlist_url, candidate.strip())
                 try:
                     validate_url(candidate, allow_http=True)
-                    return candidate
+                    if candidate not in urls:
+                        urls.append(candidate)
                 except (DiscoveryError, ValueError):
                     continue
-    return ""
+    return urls
+
+def playlist_epg_url(raw, playlist_url):
+    urls = playlist_epg_urls(raw, playlist_url)
+    return urls[0] if urls else ""
 
 
 def load_media_feed_details(url):
     validate_url(url, allow_http=True)
     raw, final_url, content_type = read_url(url, MAX_INDEX, allow_http=True)
     rows = parse_media_feed(raw, final_url, content_type)
-    return rows, final_url, playlist_epg_url(raw, final_url)
+    return rows, final_url, "\n".join(playlist_epg_urls(raw, final_url))
 
 
 def load_media_feed(url):
