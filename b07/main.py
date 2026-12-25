@@ -1845,14 +1845,31 @@ def simple_source():
         handle_source_url(value)
 
 
+TEST_SOURCE_PRESETS = (
+    ("The Crew", "https://team-crew.github.io/"),
+    ("JewRepo", "https://jewbmx.github.io/"),
+    ("Umbrella", "https://umbrellaplug.github.io/"),
+    ("SlyGuy", "https://slyguy.uk/"),
+    ("Diggz", "https://nebulous42069.github.io/diggz/"),
+)
+
+def preloaded_test_sources():
+    selected = D.select("AIRx — Preloaded Test Sources", [name for name, url in TEST_SOURCE_PRESETS])
+    if selected < 0 or selected >= len(TEST_SOURCE_PRESETS):
+        return
+    name, url = TEST_SOURCE_PRESETS[selected]
+    if D.yesno("Inspect " + name + "?", url + "\n\nUnverified third-party source. Use only authorized content. No code is installed without separate confirmation."):
+        handle_source_url(url)
+
 def add_source_center():
     choices = [
+        "Preloaded test sources",
         "Enter source URL — M3U, ZIP, website or XMLTV",
         "Choose ZIP from this device",
         "Add public US Live TV playlist",
         "Manage saved sources"
     ]
-    actions = [simple_source, local_zip, add_public_tv, advanced_sources]
+    actions = [preloaded_test_sources, simple_source, local_zip, add_public_tv, advanced_sources]
     selected = D.select("AIRx — ADD SOURCE", choices)
     if selected >= 0:
         actions[selected]()
