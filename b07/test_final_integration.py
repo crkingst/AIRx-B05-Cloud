@@ -2,7 +2,7 @@ import unittest
 from internet_discovery import _m3u_rows, playlist_epg_urls
 from epg_guide import combine_epgs, combined_channel_programmes, clean_guide_text
 from smartlibrary import merge
-from world_source_hunter import is_us_channel, filter_us_rows
+from world_source_hunter import is_us_channel, filter_us_rows, is_us_sports
 
 class FinalIntegrationTests(unittest.TestCase):
     def test_multiple_guide_urls(self):
@@ -52,3 +52,14 @@ https://example.org/ca.m3u8
         a={"filetype":"file","file":"https://example.org/one.m3u8","title":"ABC","type":"live_tv","country":"US","tvg_id":"abc1.us"}
         b=dict(a,file="https://example.org/two.m3u8",tvg_id="abc2.us")
         self.assertEqual(len(merge({"a":[a],"b":[b]},{"a","b"})),2)
+
+
+    def test_us_sports_folder(self):
+        def channel(country, title, genre, ident=""):
+            return {"category":"Live TV","sources":[{"country":country,"title":title,"genre":genre,"tvg_id":ident}]}
+        self.assertTrue(is_us_sports(channel("US","Sports Channel","Sports")))
+        self.assertTrue(is_us_sports(channel("","ESPN","", "espn.us")))
+        self.assertFalse(is_us_sports(channel("CA","Sports Channel","Sports")))
+        self.assertFalse(is_us_sports(channel("US","News Channel","News")))
+        self.assertFalse(is_us_sports(channel("","Sports Channel","Sports")))
+        self.assertTrue(is_us_sports({"category":"Sports","sources":[{"country":"US","title":"Baseball Replay"}]}))

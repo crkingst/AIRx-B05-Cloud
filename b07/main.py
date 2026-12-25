@@ -31,7 +31,7 @@ from epg_guide import load_xmltv, channel_programmes, now_next, format_clock, co
 from unified_source import classify_input, guide_cells, website_zip_links
 from cable_mode import favorite_lineup
 from cable_remote import start_cable, clear_session, last_channel
-from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts, is_us_channel
+from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts, is_us_channel, is_us_sports
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
 
 BASE = sys.argv[0]
@@ -116,7 +116,11 @@ def media_bucket(item):
 
 
 def media_folder(name):
-    show([item for item in catalog() if media_bucket(item) == name])
+    items = catalog()
+    if name == "Sports":
+        show([item for item in items if is_us_sports(item)])
+    else:
+        show([item for item in items if media_bucket(item) == name])
 
 
 def more_video_menu():
@@ -1770,10 +1774,12 @@ def simple_favorites():
 
 def browse_everything():
     items = catalog()
-    counts = {name:0 for name in ("Movies", "TV Series", "Live TV", "Other Video")}
+    counts = {name:0 for name in ("Movies", "TV Series", "Live TV", "Sports", "Other Video")}
     for item in items:
         counts[media_bucket(item)] += 1
-    for name in ("Movies", "TV Series", "Live TV", "Other Video"):
+        if is_us_sports(item):
+            counts["Sports"] += 1
+    for name in ("Movies", "TV Series", "Live TV", "Sports", "Other Video"):
         if name == "Other Video" and not counts[name]:
             continue
         folder(name.upper() + " (" + str(counts[name]) + ")", "media_folder", name=name)

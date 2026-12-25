@@ -21,6 +21,7 @@ SEARCH_PLAN = {
         "US IPTV in:name,description,readme",
         "USA M3U in:name,description,readme",
         "United States live TV playlist in:name,description,readme",
+        "US sports public M3U in:name,description,readme",
     ),
     "movies_series": (
         "plugin.video in:name,description,readme",
@@ -312,3 +313,15 @@ def scan_github_sources(categories="all", page=1, max_repos=MAX_REPOS, max_resul
         "repositories_found": len(repos), "repositories_inspected": scanned,
         "page": page, "errors": errors[:12],
     }
+
+
+def is_us_sports(item):
+    """US sports channel or sports video with US metadata; not a rights check."""
+    sport = re.compile(r"\b(?:sports?|espn(?:\d|u)?|fs[12]|fox sports|nfl|nba|wnba|mlb|nhl|mls|ncaa|nascar|pga|ufc|golf|tennis|basketball|baseball|football|hockey|soccer|racing|boxing|wrestling|lacrosse|softball|volleyball|motorsports|mma|college sports|big ten|sec network|acc network|bein sports)\b", re.I)
+    for source in item.get("sources", []):
+        if not is_us_channel(source):
+            continue
+        fields = " ".join(str(source.get(k) or "") for k in ("genre","section","network","title","tvg_name","tvg_id"))
+        if item.get("category") == "Sports" or sport.search(fields.replace("_"," ").replace("-"," ")):
+            return True
+    return False
