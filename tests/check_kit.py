@@ -59,7 +59,8 @@ check('active_playlist_position' in remote and 'AIRx.CableCurrent.v1' in remote,
 check('xbmc.Player().play(rows[target]["path"])' in remote,'channel switching plays the next favorite directly without depending on Kodi playlist position')
 check('if action in CHANNEL_ACTIONS:' in remote,'channel-up/down never fall through to Kodi menu/skip navigation')
 check('https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8' in main and 'Free-TV M3U (US filter)' in main,'Free-TV M3U is preloaded and uses the US-only playlist import flow')
-check('epg_ripper_US_LOCALS' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8') and 'return us_feeds[:12]' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'large M3U guide headers prioritize US EPG feeds and avoid excessive international downloads')
+epg_source=(ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8')
+check('_LOCALS' in epg_source and '_SPORTS' in epg_source and 'return us_feeds[:12]' in epg_source,'large M3U guide headers prioritize US EPG feeds and avoid excessive international downloads')
 check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/','https://tinyurl.com/diggz123','https://mhdzumair.github.io/MediaFusion','https://sam-max.github.io/repository.jacktook','https://unhingedthemes.github.io')),'five additional requested test repositories are preloaded')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
