@@ -91,11 +91,14 @@ def notify(message):
     D.notification("AIRx", message, xbmcgui.NOTIFICATION_INFO, 5000)
 
 def root():
-    folder("AUTO SEARCH GITHUB", "auto_github")
-    folder("FAVORITES", "simple_favorites")
-    folder("QUICK SEARCH", "quick_search")
-    folder("M3U OR URL", "simple_source")
-    folder("TV GUIDE", "easy_guide")
+    # Five primary library actions requested for the US IPTV / M3U home screen.
+    folder("ALL CONTENT FOUND", "all")
+    folder("FAVORITES", "favorites")
+    folder("ADD SOURCE — ZIP / URL / M3U", "add_source_center")
+    folder("MOVIES", "category", name="Movies")
+    folder("TV SERIES", "category", name="TV Series")
+    folder("US TV GUIDE", "easy_guide")
+    folder("MORE TOOLS", "home_tools")
     finish()
 
 def movies_tv_menu():
@@ -785,6 +788,8 @@ def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None, count
         rows, final_url, detected_epg = load_media_feed_details(url.strip())
         if epg_url is None:
             epg_url = detected_epg
+    if country_filter == "us":
+        rows = filter_us_rows(rows, include_untagged=include_untagged)
     data = read_cache()
     sources = _internet_sources(data)
     ident = feed_id(final_url)
@@ -810,6 +815,27 @@ def _add_feed_url(url, name=None, rows=None, final_url=None, epg_url=None, count
     notify("Added " + label[:45] + " — " + str(len(rows)) + " media entries" + guide_note)
     return len(rows)
 
+def add_playlist_source(rows, final_url, epg_url="", name=None):
+    scope = D.select("AIRx — M3U Import Region", [
+        "US channels only (recommended)",
+        "All countries"
+    ])
+    if scope < 0:
+        return
+    country_filter = "us" if scope == 0 else ""
+    preview = filter_us_rows(rows, include_untagged=False) if country_filter == "us" else rows
+    if not preview:
+        D.ok("AIRx — US M3U", "No US-tagged channels or video entries were found. AIRx did not import unverified channels.")
+        return
+    detail = str(len(preview)) + " entries will be added."
+    if country_filter == "us":
+        detail += "\n\nOnly explicitly US/USA-tagged live channels are kept. Movie and series entries are retained as supplied by the playlist."
+    if D.yesno("Add playlist?", detail + "\nAdd these entries to All Content Found?"):
+        _add_feed_url(final_url, name=name, rows=rows, final_url=final_url, epg_url=epg_url,
+                      country_filter=country_filter, include_untagged=False)
+        browse_everything()
+
+
 def add_internet_source():
     url = D.input("Live TV M3U / M3U8 playlist URL", defaultt="https://")
     if not url:
@@ -817,7 +843,7 @@ def add_internet_source():
     try:
         rows, final_url, epg_url = load_media_feed_details(url.strip())
         name = D.input("Name this Live TV playlist", defaultt=urlsplit(final_url).hostname or "Live TV playlist")
-        _add_feed_url(final_url, name, rows, final_url, epg_url)
+        add_playlist_source(rows, final_url, epg_url, name)
     except DiscoveryError as exc:
         D.ok("AIRx — Add Internet Source", str(exc)[:280])
 
@@ -863,6 +889,8 @@ def manage_internet_sources():
             item["playlist_epg_url"] = detected_epg
             if not item.get("epg_manual"):
                 item["epg_url"] = detected_epg
+            if item.get("country_filter") == "us":
+                rows = filter_us_rows(rows, include_untagged=item.get("include_untagged", False))
             data[item["id"]] = rows
             item["last_count"] = len(rows)
             item["last_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
@@ -1380,9 +1408,7 @@ def handle_source_url(value):
         kind, value = classify_input(value)
         if kind == "playlist":
             rows, final_url, epg = load_media_feed_details(value)
-            if D.yesno("Add playlist?", str(len(rows)) + " media entries found. Add all to your library?"):
-                _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
-                browse_everything()
+            add_playlist_source(rows, final_url, epg)
         elif kind == "guide":
             data = read_cache()
             sources = _internet_sources(data)
@@ -1408,9 +1434,7 @@ def handle_source_url(value):
             raw, final, _ = read_url(value)
             if raw.lstrip().upper().startswith(b"#EXTM3U"):
                 rows, final_url, epg = load_media_feed_details(final)
-                if D.yesno("Add playlist?", str(len(rows)) + " media entries found. Add all to your library?"):
-                    _add_feed_url(final_url, rows=rows, final_url=final_url, epg_url=epg)
-                    browse_everything()
+                add_playlist_source(rows, final_url, epg)
                 return
             links = website_zip_links(raw, final)
             if links:
@@ -1715,9 +1739,41 @@ def quick_search():
 
 
 def simple_source():
-    value = D.input("Enter M3U, website, GitHub, ZIP or XMLTV URL")
+    value = D.input("Enter M3U / M3U8, ZIP, website, GitHub or XMLTV URL")
     if value and value.strip():
         handle_source_url(value)
+
+
+def add_source_center():
+    choices = [
+        "Add ZIP / URL / M3U / M3U8 source",
+        "Install repository ZIP from Fire TV device",
+        "Add US public Live TV M3U",
+        "Discover US TV / movie / series sources",
+        "Manage saved playlists and guides",
+        "Refresh all saved sources"
+    ]
+    actions = [simple_source, local_zip, add_public_tv, world_source_hunter,
+               manage_internet_sources, refresh]
+    selected = D.select("AIRx — US IPTV & M3U SOURCE CENTER", choices)
+    if selected >= 0:
+        actions[selected]()
+
+
+def home_tools():
+    choices = [
+        "AUTO SEARCH GITHUB",
+        "QUICK SEARCH",
+        "OTHER SOURCE DISCOVERY",
+        "ADD-ONS & REPOSITORIES",
+        "MORE VIDEO CATEGORIES",
+        "MANAGE SOURCES & SETTINGS"
+    ]
+    actions = [auto_github, quick_search, internet_menu, addons_menu,
+               more_video_menu, advanced_sources]
+    selected = D.select("AIRx — More Tools", choices)
+    if selected >= 0:
+        actions[selected]()
 
 
 def easy_guide():
@@ -1773,6 +1829,10 @@ def dispatch(action):
         quick_search()
     elif action == "simple_source":
         simple_source()
+    elif action == "add_source_center":
+        add_source_center()
+    elif action == "home_tools":
+        home_tools()
     elif action == "easy_guide":
         easy_guide()
     elif action == "browse_everything":
@@ -1841,13 +1901,21 @@ def dispatch(action):
     elif action == "choose_channel_source":
         play_options(ARGS.get("key", [""])[0])
     elif action == "all":
-        show(catalog())
+        items = catalog()
+        if items:
+            show(items)
+        else:
+            D.ok("AIRx — All Content Found", "No content has been indexed yet. Use ADD SOURCE or AUTO SEARCH GITHUB, then refresh your sources.")
     elif action == "category":
         name = ARGS.get("name", ["Other"])[0]
         show([item for item in catalog() if item.get("category") == name])
     elif action == "favorites":
         favorites = set(read_cache().get("_favorites", []))
-        show([item for item in catalog() if group_id(item) in favorites])
+        items = [item for item in catalog() if group_id(item) in favorites]
+        if items:
+            show(items)
+        else:
+            D.ok("AIRx — Favorites", "Your Favorites list is empty. Select a title and add it to Favorites from its context menu.")
     elif action == "native_video_addons":
         xbmc.executebuiltin("ActivateWindow(videos,addons://sources/video/,return)")
     elif action == "native_files":
