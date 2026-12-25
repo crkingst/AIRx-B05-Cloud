@@ -1264,7 +1264,7 @@ def show(items):
     params = {k:v[0] for k,v in ARGS.items() if k not in ("action","page") and v}
     if page:
         folder("PREVIOUS PAGE", action, page=page-1, **params)
-    if (page+1)*size < len(items) and action in ("all","media_folder","category","simple_favorites","favorites"):
+    if (page+1)*size < len(items) and action in ("all","browse_everything","media_folder","category","simple_favorites","favorites"):
         folder("NEXT PAGE — " + str(len(items)) + " total", action, page=page+1, **params)
     view = favorite_view(visible) if visible else ""
     if visible:
@@ -1650,8 +1650,7 @@ def show_world_source_results(result):
     guides = [i for i in items if i.get("kind") == "guide"]
     choice = D.select("AIRx — Discoveries: " + str(len(items)), [
         "Import ALL matching US playlist content and XMLTV guides (" + str(len(playlists)+len(guides)) + " sources)",
-        "Review / select individual sources",
-        "Browse content already imported"
+        "Review / select individual sources"
     ])
     if choice == 0:
         if not D.yesno("Import all approved feeds?", "Import US-tagged channels and supplied video titles, plus matching guide data, from these sources only if authorized. Unverified live channels are excluded. ZIP/add-on code requires separate approval."):
@@ -1762,30 +1761,19 @@ def simple_favorites():
     if any(g.get("category") == "Live TV" for g in items):
         folder("WATCH FAVORITES — CABLE MODE", "cable_watch")
         folder("FAVORITES TV GUIDE", "favorite_guide")
-    folder("Browse all content", "browse_everything")
-    folder("Manage sources & settings", "advanced_sources")
     show(items)
 
-
 def browse_everything():
-    items = catalog()
-    folder("ALL TITLES (" + str(len(items)) + ")", "all")
-    folder("LIVE TV", "live_tv")
-    folder("MOVIES", "media_folder", name="Movies")
-    folder("TV SERIES", "media_folder", name="TV Series")
-    folder("MORE VIDEO", "more_video_menu")
-    folder("QUICK SEARCH", "quick_search")
-    folder("SAVED DISCOVERIES / SETTINGS", "home_tools")
-    finish()
+    # All imported media, directly. The home screen owns the category shortcuts.
+    show(catalog())
 
 def advanced_sources():
-    choices = ["Manage playlists", "Installed add-ons & settings", "Refresh all sources",
-               "Other discovery options", "Saved GitHub discoveries", "Refresh TV guide"]
+    choices = ["Saved playlists & their guides", "Repositories & video add-ons",
+               "Refresh saved sources now", "Refresh TV guide only"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data]
     selected = D.select("AIRx — Manage Sources", choices)
     if selected >= 0:
-        dispatch(["manage_internet_sources", "addons_menu", "refresh", "internet_menu",
-                  "world_source_hunter", "refresh_guide"][selected])
-
+        actions[selected]()
 
 def quick_search():
     query = D.input("Quick Search — movie, series, channel (empty = browse all)")
@@ -1807,19 +1795,15 @@ def simple_source():
 
 def add_source_center():
     choices = [
-        "Add ZIP / URL / M3U / M3U8 source",
-        "Install repository ZIP from Fire TV device",
-        "Add US public Live TV M3U",
-        "Discover US TV / movie / series sources",
-        "Manage saved playlists and guides",
-        "Refresh all saved sources"
+        "Enter source URL — M3U, ZIP, website or XMLTV",
+        "Choose ZIP from this device",
+        "Add public US Live TV playlist",
+        "Manage saved sources"
     ]
-    actions = [simple_source, local_zip, add_public_tv, world_source_hunter,
-               manage_internet_sources, refresh]
-    selected = D.select("AIRx — US IPTV & M3U SOURCE CENTER", choices)
+    actions = [simple_source, local_zip, add_public_tv, advanced_sources]
+    selected = D.select("AIRx — ADD SOURCE", choices)
     if selected >= 0:
         actions[selected]()
-
 
 def home_tools():
     choices = [
