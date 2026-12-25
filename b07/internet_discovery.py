@@ -555,7 +555,7 @@ def parse_media_feed(raw, url, content_type=""):
 
 
 def playlist_epg_urls(raw, playlist_url):
-    """Read an XMLTV URL from common M3U header attributes."""
+    """Read M3U XMLTV URLs, preferring US national, local and sports feeds."""
     if not isinstance(raw, bytes):
         raw = str(raw).encode("utf-8")
     if raw[:2] == b"\x1f\x8b":
@@ -581,7 +581,15 @@ def playlist_epg_urls(raw, playlist_url):
                         urls.append(candidate)
                 except (DiscoveryError, ValueError):
                     continue
-    return urls
+    # Large international playlists can advertise dozens or hundreds of EPG files.
+    # When US-specific feeds exist, use those first so US Favorites Guide refreshes
+    # remain practical and include local and sports listings.
+    us_feeds = [url for url in urls if re.search(
+        r"/epg_ripper_US(?:_LOCALS\d*|_SPORTS\d*)?\.xml(?:\.gz)?$",
+        urlsplit(url).path, re.I)]
+    if us_feeds:
+        return us_feeds[:12]
+    return urls[:20]
 
 def playlist_epg_url(raw, playlist_url):
     urls = playlist_epg_urls(raw, playlist_url)

@@ -1,5 +1,5 @@
 import unittest
-from internet_discovery import parse_media_feed, DiscoveryError
+from internet_discovery import parse_media_feed, playlist_epg_urls, DiscoveryError
 
 class LiveTVPlaylistTests(unittest.TestCase):
     def test_m3u_channels_are_live_tv_and_keep_metadata(self):
@@ -35,6 +35,25 @@ https://radio.example/live.mp3
         rows = parse_media_feed(b"#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:10,segment\\nsegment.ts", "https://stream.example/live.m3u8")
         self.assertEqual(rows[0]["type"], "live_tv")
         self.assertEqual(rows[0]["media_class"], "live_tv")
+
+    def test_large_epg_header_prefers_us_national_locals_and_sports(self):
+        raw = (b'#EXTM3U x-tvg-url="https://epg.example/epg_ripper_AL1.xml.gz,'
+               b'https://epg.example/epg_ripper_ALL_SOURCES1.xml.gz,'
+               b'https://epg.example/epg_ripper_US1.xml.gz,'
+               b'https://epg.example/epg_ripper_US_LOCALS2.xml.gz,'
+               b'https://epg.example/epg_ripper_US_SPORTS1.xml.gz,'
+               b'https://epg.example/epg_ripper_UK1.xml.gz"\\n')
+        urls = playlist_epg_urls(raw, "https://lists.example/us.m3u8")
+        self.assertEqual(urls, [
+            "https://epg.example/epg_ripper_US1.xml.gz",
+            "https://epg.example/epg_ripper_US_LOCALS2.xml.gz",
+            "https://epg.example/epg_ripper_US_SPORTS1.xml.gz",
+        ])
+
+    def test_non_us_epg_lists_are_bounded(self):
+        raw = ('#EXTM3U x-tvg-url="' + ','.join(
+            "https://epg.example/guide%d.xml.gz" % i for i in range(30)) + '"').encode()
+        self.assertEqual(len(playlist_epg_urls(raw, "https://lists.example/all.m3u")), 20)
 
 if __name__ == "__main__":
     unittest.main()
