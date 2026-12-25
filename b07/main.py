@@ -104,15 +104,20 @@ def movies_tv_menu():
     folder("TV SERIES", "media_folder", name="TV Series")
     finish()
 
+def media_bucket(item):
+    category = item.get("category")
+    if category == "Live TV":
+        return "Live TV"
+    if category == "TV Series":
+        return "TV Series"
+    if category == "Movies" or any(str(source.get("type") or source.get("mediatype") or "").lower() == "movie" for source in item.get("sources", [])):
+        return "Movies"
+    return "Other Video"
+
+
 def media_folder(name):
-    items = catalog()
-    if name == "Movies":
-        items = [g for g in items if g.get("category") == "Movies" or
-                 (g.get("category") not in ("Live TV", "TV Series") and
-                  any(str(s.get("type") or s.get("mediatype")).lower() == "movie" for s in g.get("sources", [])))]
-    else:
-        items = [g for g in items if g.get("category") == "TV Series"]
-    show(items)
+    show([item for item in catalog() if media_bucket(item) == name])
+
 
 def more_video_menu():
     choices = ["Sports", "Documentaries", "Classic & Retro", "Kids & Family", "Music & Concerts"]
@@ -1764,8 +1769,15 @@ def simple_favorites():
     show(items)
 
 def browse_everything():
-    # All imported media, directly. The home screen owns the category shortcuts.
-    show(catalog())
+    items = catalog()
+    counts = {name:0 for name in ("Movies", "TV Series", "Live TV", "Other Video")}
+    for item in items:
+        counts[media_bucket(item)] += 1
+    for name in ("Movies", "TV Series", "Live TV", "Other Video"):
+        if name == "Other Video" and not counts[name]:
+            continue
+        folder(name.upper() + " (" + str(counts[name]) + ")", "media_folder", name=name)
+    finish()
 
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
