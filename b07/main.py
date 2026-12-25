@@ -115,10 +115,44 @@ def media_bucket(item):
     return "Other Video"
 
 
+SPORT_GROUPS = (
+    ("Football — NFL & College", r"\b(?:nfl|american football|football|super bowl)\b"),
+    ("Basketball — NBA, WNBA & College", r"\b(?:nba|wnba|basketball|march madness)\b"),
+    ("Baseball — MLB & College", r"\b(?:mlb|baseball|world series|softball)\b"),
+    ("Hockey — NHL & College", r"\b(?:nhl|ahl|hockey)\b"),
+    ("Soccer", r"\b(?:mls|nwsl|soccer|fifa)\b"),
+    ("Motorsports & Racing", r"\b(?:nascar|indycar|motorsports?|racing|formula 1|f1)\b"),
+    ("Golf", r"\b(?:golf|pga|lpga)\b"),
+    ("Tennis", r"\b(?:tennis|atp|wta)\b"),
+    ("Boxing, MMA & Wrestling", r"\b(?:boxing|mma|ufc|wrestling|wwe|aew|kickboxing)\b"),
+    ("Other Sports", r"\b(?:lacrosse|volleyball|rugby|cricket|cycling|swimming|skiing|gymnastics|track and field|rode[o]|surfing|pickleball|esports)\b"),
+)
+
+def sports_group(item):
+    parts = [str(item.get("title") or "")]
+    for source in item.get("sources", []):
+        parts.extend(str(source.get(k) or "") for k in ("title","tvg_name","tvg_id","genre","section","network"))
+    value = " ".join(parts).lower().replace("_", " ").replace("-", " ")
+    if re.search(r"\b(?:mls|nwsl|soccer|fifa)\b", value):
+        value = re.sub(r"\bfootball\b", "", value)
+    matches = [name for name,pattern in SPORT_GROUPS if re.search(pattern,value)]
+    return matches[0] if len(matches) == 1 else "General Sports Networks"
+
 def media_folder(name):
     items = catalog()
     if name == "Sports":
-        show([item for item in items if is_us_sports(item)])
+        sports = [item for item in items if is_us_sports(item)]
+        selected = ARGS.get("sport_group", [""])[0]
+        if selected:
+            show(sports if selected == "All Sports" else [item for item in sports if sports_group(item) == selected])
+            return
+        folder("ALL SPORTS (" + str(len(sports)) + ")", "media_folder", name="Sports", sport_group="All Sports")
+        groups = [name for name, _ in SPORT_GROUPS] + ["General Sports Networks"]
+        for group in groups:
+            count = sum(sports_group(item) == group for item in sports)
+            if count:
+                folder(group.upper() + " (" + str(count) + ")", "media_folder", name="Sports", sport_group=group)
+        finish()
     else:
         show([item for item in items if media_bucket(item) == name])
 
