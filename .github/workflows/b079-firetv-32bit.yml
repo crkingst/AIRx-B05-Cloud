@@ -38,7 +38,7 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B07.9 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B07.9.1 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
       - name: Upload Toshiba Fire TV B07.9.1 guide and cable fix package
@@ -57,7 +57,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B07.9-Personal-Test-Toshiba-FireTV-Build-Log
+          name: AIRx-B07.9.1-Personal-Guide-Cable-Fix-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14
