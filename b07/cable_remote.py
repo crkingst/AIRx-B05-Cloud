@@ -3,7 +3,7 @@ import json
 import os
 import sys
 import time
-from cable_mode import next_position, programme_banner
+from cable_mode import next_position, programme_banner, active_playlist_position
 
 PROP = "AIRx.CableSession.v1"
 LOCK = "AIRx.CableSwitch.v1"
@@ -76,23 +76,21 @@ def active_session():
     import xbmc
     try:
         rows=json.loads(window().getProperty(PROP) or "[]")
-        if not rows or not xbmc.Player().isPlayingVideo():
+        player=xbmc.Player()
+        playing=player.isPlayingVideo()
+        if not rows or not playing:
             return None
         pl=xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
-        if pl.size()!=len(rows):
-            return None
         pos=pl.getposition()
-        if not 0<=pos<len(rows):
+        if not isinstance(pos,int) or not 0<=pos<len(rows):
             return None
-        # The marker makes a stale playlist session ineligible after unrelated playback.
+        # The per-item marker validates AIRx's playlist without relying on optional
+        # JSON-RPC Player.GetProperties fields that vary across Kodi builds.
         item=pl[pos]
-        if item.getProperty("AIRxCableKey")!=rows[pos]["key"]:
+        valid=active_playlist_position(rows,pl.size(),pos,item.getProperty("AIRxCableKey"),playing)
+        if valid is None:
             return None
-        reply=json.loads(xbmc.executeJSONRPC(json.dumps({"jsonrpc":"2.0","id":1,"method":"Player.GetProperties","params":{"playerid":1,"properties":["playlistid","position"]}})))
-        result=reply.get("result",{})
-        if result.get("playlistid")!=xbmc.PLAYLIST_VIDEO or result.get("position")!=pos:
-            return None
-        return rows,pos,pl
+        return rows,valid,pl
     except Exception:
         return None
 
@@ -112,7 +110,7 @@ def run(action):
         pass
     active=active_session()
     if not active:
-        clear_session()
+        # Do not erase a just-started session on a transient player/playlist race.
         fallback(action)
         return
     rows,pos,playlist=active
