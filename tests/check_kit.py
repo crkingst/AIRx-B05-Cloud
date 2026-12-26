@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.14' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.15' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.14' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.15' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -160,3 +160,7 @@ check(all(u in main for u in ('https://fanatic75.github.io/Torus/','https://gold
 check(all(b.find('texturefocus') is not None and b.find('texturenofocus') is not None for b in buttons),'futuristic home buttons have explicit focus and inactive treatments')
 
 check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_guide_list' in main,'traditional cable grid bundled with local guide fallback')
+
+check('def guide_lineup(items)' in cable and 'guide_lineup(sorted_channels(channel_items))' in main,'temporary channel-surf lineup can be built from any visible guide view')
+check(main.count('cable_watch(key, channel_items=items)') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
+check('def cable_watch(key="", preferred=None, channel_items=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')

@@ -118,3 +118,8 @@ def next_stream(rows, position, direction, excluded, include_current=True, prefe
             if path not in excluded:
                 return index, path
     return None
+
+
+def guide_lineup(items):
+    """Create a temporary surfing lineup from the channels visible in a guide view."""
+    return favorite_lineup(items, [group_id(item) for item in items])

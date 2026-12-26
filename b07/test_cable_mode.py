@@ -1,5 +1,5 @@
 import unittest
-from cable_mode import favorite_lineup,next_position,next_untried_position,programme_banner,is_live_channel,active_playlist_position,next_stream,channel_metadata
+from cable_mode import favorite_lineup,guide_lineup,next_position,next_untried_position,programme_banner,is_live_channel,active_playlist_position,next_stream,channel_metadata
 from smartlibrary import group_id
 
 class CableTests(unittest.TestCase):
@@ -9,6 +9,13 @@ class CableTests(unittest.TestCase):
         a=self.item("a"); b=self.item("b"); c=self.item("c","Movies"); bad=self.item("bad",url="file:///private")
         rows=favorite_lineup([a,a,b,c,bad],[group_id(x) for x in [a,c,bad]])
         self.assertEqual([x["title"] for x in rows],["a"])
+    def test_guide_selection_creates_temporary_surfing_lineup(self):
+        news=self.item("News")
+        sports=self.item("Sports","Sports")
+        sports["sources"][0]["type"]="live_tv"
+        rows=guide_lineup([news,sports,news])
+        self.assertEqual([row["title"] for row in rows],["News","Sports"])
+        # This temporary lineup does not write to or alter the persisted favorites list.
     def test_live_sports_channel_is_in_cable_lineup(self):
         item=self.item("ESPN","Sports")
         item["sources"][0]["type"]="live_tv"
