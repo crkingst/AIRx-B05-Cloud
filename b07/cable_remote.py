@@ -1,4 +1,4 @@
-"""AIRx favorite-channel remote controls for Kodi fullscreen video."""
+"""AIRx favorite-channel remote controls and failed-stream recovery for Kodi."""
 import json
 import os
 import sys
@@ -14,11 +14,13 @@ except Exception:
     if _addon_dir not in sys.path:
         sys.path.insert(0, _addon_dir)
 
-from cable_mode import next_position, programme_banner, active_playlist_position
+from cable_mode import next_position, next_untried_position, programme_banner, active_playlist_position
 
 PROP = "AIRx.CableSession.v1"
 CURRENT = "AIRx.CableCurrent.v1"
 LOCK = "AIRx.CableSwitch.v1"
+FAILED = "AIRx.CableFailed.v1"
+ERROR_KEY = "AIRx.CableErrorKey.v1"
 ADDON = "plugin.video.airxelite"
 CHANNEL_ACTIONS = ("next", "prev", "ch_next", "ch_prev")
 FALLBACKS = {
@@ -60,9 +62,8 @@ def remember(key):
 
 def clear_session():
     w = window()
-    w.clearProperty(PROP)
-    w.clearProperty(CURRENT)
-    w.clearProperty(LOCK)
+    for prop in (PROP, CURRENT, LOCK, FAILED, ERROR_KEY):
+        w.clearProperty(prop)
 
 
 def banner(rows, pos):
@@ -93,22 +94,23 @@ def start_cable(lineup, key):
         return
     pos = next((i for i, row in enumerate(lineup) if row["key"] == key), 0)
     clear_session()
-    playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
     rows = [{
         "key": row["key"], "title": row["title"], "path": row["path"],
         "programmes": row.get("programmes", [])
     } for row in lineup]
+    playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
     _populate_playlist(playlist, rows)
     w = window()
     w.setProperty(PROP, json.dumps(rows, ensure_ascii=False))
     w.setProperty(CURRENT, rows[pos]["key"])
+    w.setProperty(FAILED, "[]")
     remember(rows[pos]["key"])
     xbmc.Player().play(playlist, startpos=pos)
     banner(rows, pos)
 
 
 def active_session():
-    """Resolve the current favorite from AIRx state, independent of Kodi playlist metadata."""
+    """Resolve the current favorite from AIRx state, independent of Kodi player metadata."""
     try:
         w = window()
         rows = json.loads(w.getProperty(PROP) or "[]")
@@ -137,6 +139,58 @@ def fallback(action):
         xbmc.executebuiltin("Action(" + command + ")")
 
 
+def mark_playback_started():
+    """A successful start clears the duplicate-error guard, not the failed-channel history."""
+    try:
+        window().clearProperty(ERROR_KEY)
+    except Exception:
+        pass
+
+
+def handle_playback_error(player=None):
+    """Skip failed favorite URLs until a channel starts or every favorite has been tried."""
+    import xbmc
+    import xbmcgui
+    active = active_session()
+    if not active:
+        return
+    rows, pos = active
+    w = window()
+    failed_key = rows[pos]["key"]
+    if w.getProperty(ERROR_KEY) == failed_key:
+        return
+    w.setProperty(ERROR_KEY, failed_key)
+    try:
+        attempted = json.loads(w.getProperty(FAILED) or "[]")
+        if not isinstance(attempted, list):
+            attempted = []
+    except (TypeError, ValueError):
+        attempted = []
+    if failed_key not in attempted:
+        attempted.append(failed_key)
+    w.setProperty(FAILED, json.dumps(attempted, ensure_ascii=False))
+    target = next_untried_position(pos, [row["key"] for row in rows], attempted)
+    if target is None:
+        try:
+            (player if player is not None else xbmc.Player()).stop()
+        except Exception:
+            pass
+        xbmcgui.Dialog().notification(
+            "AIRx — Favorites", "No playable favorite channels found. Press Channel Up/Down to retry.",
+            xbmcgui.NOTIFICATION_WARNING, 6000, False)
+        return
+    row = rows[target]
+    w.setProperty(CURRENT, row["key"])
+    remember(row["key"])
+    try:
+        (player if player is not None else xbmc.Player()).play(row["path"])
+        xbmcgui.Dialog().notification(
+            "AIRx — Skipping unavailable channel", "Trying " + row["title"],
+            xbmcgui.NOTIFICATION_INFO, 2500, False)
+    except Exception as exc:
+        xbmc.log("AIRx failed to advance after playback error: " + str(exc), xbmc.LOGERROR)
+
+
 def run(action):
     import xbmc
     w = window()
@@ -148,7 +202,6 @@ def run(action):
 
     active = active_session()
     if not active:
-        # A channel key must never trigger Kodi's default skip/menu navigation.
         if action in CHANNEL_ACTIONS:
             return
         fallback(action)
@@ -183,9 +236,9 @@ def run(action):
 
     w.setProperty(LOCK, str(time.monotonic() + 0.7))
     w.setProperty(CURRENT, rows[target]["key"])
+    w.setProperty(FAILED, "[]")
+    w.clearProperty(ERROR_KEY)
     remember(rows[target]["key"])
-    # Play the selected URL directly; the persistent AIRx favorite lineup remains
-    # authoritative even if Kodi changes or drops its internal playlist position.
     xbmc.Player().play(rows[target]["path"])
     banner(rows, target)
 
