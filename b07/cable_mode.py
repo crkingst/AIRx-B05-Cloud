@@ -62,3 +62,15 @@ def programme_banner(programmes, now):
         if p["start"] <= now < p["stop"]:
             return p
     return None
+
+
+def next_untried_position(position, keys, attempted):
+    """Find the next favorite channel not yet rejected by a playback error."""
+    if not isinstance(keys, (list, tuple)) or not keys or not isinstance(position, int) or not 0 <= position < len(keys):
+        return None
+    tried = set(attempted or [])
+    for offset in range(1, len(keys) + 1):
+        candidate = (position + offset) % len(keys)
+        if keys[candidate] not in tried:
+            return candidate
+    return None
