@@ -23,6 +23,7 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/unified_source.py",
         "assets/addons/plugin.video.airxelite/cable_mode.py",
         "assets/addons/plugin.video.airxelite/cable_remote.py",
+        "assets/addons/plugin.video.airxelite/service.py",
         "assets/addons/plugin.video.airxelite/world_source_hunter.py",
     ]
     missing = [item for item in required if item not in names]
@@ -48,7 +49,7 @@ with zipfile.ZipFile(apk) as archive:
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
     if manifest.attrib.get("name") != "AIRx Media Center":
         raise SystemExit("Wrong AIRx product name")
-    if manifest.attrib.get("version") != "0.7.9":
+    if manifest.attrib.get("version") != "0.7.10":
         raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
