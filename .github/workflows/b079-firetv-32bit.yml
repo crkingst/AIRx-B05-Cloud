@@ -1,7 +1,7 @@
-name: AIRx Media Center B08.0 Final Smart Guide and Cable Edition Toshiba 32V35U Fire TV ARMv7
+name: AIRx Media Center B08.1 Final Traditional Cable Guide Edition Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b079-final-additions]
+    branches: [b080-cable-grid-final]
     paths:
       - '.github/workflows/b079-firetv-32bit.yml'
       - 'build_firetv_b07.sh'
@@ -16,11 +16,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b079-final-additions-armv7
+  group: airx-b080-cable-grid-final-armv7
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b079-final-additions' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b080-cable-grid-final' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -33,19 +33,19 @@ jobs:
       - name: Run GitHub discovery, Smart Guide, directional channel recovery and source preset regression tests
         run: python3 -m unittest discover -s b07 -v
       - name: Verify Python syntax
-        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py b07/cable_mode.py b07/cable_remote.py b07/service.py b07/world_source_hunter.py tests/verify_firetv_apk.py
+        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py b07/cable_mode.py b07/cable_grid.py b07/cable_remote.py b07/service.py b07/world_source_hunter.py tests/verify_firetv_apk.py
       - name: Verify entire offline kit before native setup
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B08.0 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B08.1 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B08.0 final Smart Guide and Cable package
+      - name: Upload Toshiba Fire TV B08.1 final Smart Guide and Cable package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.0-FINAL-Smart-TV-Guide-Fast-Cable-15-Sources-Toshiba-32V35U-FireTV-ARMv7
+          name: AIRx-B08.1-FINAL-Traditional-Cable-Grid-15-Sources-Toshiba-32V35U-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -57,7 +57,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.0-FINAL-FireTV-Build-Log
+          name: AIRx-B08.1-FINAL-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

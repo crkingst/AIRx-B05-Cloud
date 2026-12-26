@@ -362,6 +362,101 @@ def _programmes_for_item(item, data=None):
     return combined_channel_programmes(guides or {}, item.get("sources", []), item.get("title", ""))
 
 def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False):
+    """Traditional cable grid first; retain the existing local-first list as a fallback."""
+    import base64
+    import struct
+    import zlib
+    from cable_grid import show_grid
+    items = sorted_channels(items)
+    # A tiny local white texture for tinted grid panels, independent of skin assets.
+    white = os.path.join(PROFILE, "airx_grid_white.png")
+    try:
+        os.makedirs(PROFILE, exist_ok=True)
+        if not os.path.isfile(white):
+            def chunk(kind, payload):
+                return struct.pack(">I",len(payload))+kind+payload+struct.pack(">I",zlib.crc32(kind+payload)&0xffffffff)
+            png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",1,1,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"\x00\xff\xff\xff"))+chunk(b"IEND",b"")
+            with open(white,"wb") as stream:
+                stream.write(png)
+        while True:
+            data=read_cache()
+            favorites=set(data.get("_favorites", []))
+            allowed={s["id"] for s in _internet_sources(data)+standalone_guides(data) if s.get("enabled",True)}
+            data["_guide_view"]={k:v for k,v in read_guide_cache().items() if k in allowed}
+            cache={}
+            def programmes(item):
+                key=group_id(item)
+                if key not in cache:
+                    cache[key]=_programmes_for_item(item,data)
+                return cache[key]
+            action,index=show_grid(items,heading_title,channel_metadata,programmes,read_playback_status(),favorites,white)
+            if action=="close":
+                break
+            if action=="menu":
+                options=["Change view","Refresh optional programme schedules","Channel list view"] if allow_scopes else ["Refresh optional programme schedules","Channel list view"]
+                chosen=D.select("AIRx — Guide options",options)
+                if chosen<0:
+                    continue
+                choice=options[chosen]
+                if choice=="Channel list view":
+                    return show_live_tv_guide_list(items,heading_title,allow_scopes)
+                if choice=="Refresh optional programme schedules":
+                    try:
+                        refresh_due_guides(force=True)
+                    except Exception:
+                        notify("Programme refresh unavailable; local guide retained")
+                    continue
+                view=D.select("AIRx — Guide view",["Favorites","US TV","Local","Sports","All TV"])
+                if view<0:
+                    continue
+                all_tv=[g for g in catalog() if is_live_channel(g)]
+                data=read_cache()
+                fav=set(data.get("_favorites",[]))
+                if view==0:
+                    items=[g for g in all_tv if group_id(g) in fav]
+                elif view==1:
+                    items=[g for g in all_tv if any(is_us_channel(s) for s in g.get("sources",[]))]
+                elif view==2:
+                    location=data.get("_local_tv",{})
+                    if not location:
+                        configure_local()
+                        location=read_cache().get("_local_tv",{})
+                    items=local_channels(all_tv,location) if location else []
+                elif view==3:
+                    items=[g for g in all_tv if is_us_sports(g)]
+                else:
+                    items=all_tv
+                items=sorted_channels(items)
+                heading_title=["FAVORITES","US TV","LOCAL","SPORTS","ALL TV"][view]
+                continue
+            if index is None or not 0<=index<len(items):
+                continue
+            item=items[index]
+            key=group_id(item)
+            if action=="details":
+                meta=channel_metadata(item)
+                lines=[meta["name"],"Streams: "+str(meta["count"])]
+                lines.extend(field.title()+": "+meta[field] for field in ("network","genre","country","location","id") if meta[field])
+                D.textviewer("AIRx — Channel details","\n".join(lines))
+                if D.yesno("Programme schedule","View available programme information?"):
+                    show_channel_schedule(key)
+                continue
+            paths=playable_paths(item)
+            if not paths:
+                notify("No supported stream for this channel")
+                continue
+            if key in favorites:
+                cable_watch(key)
+            else:
+                clear_session()
+                xbmc.Player().play(paths[0])
+            break
+        finish()
+    except Exception as exc:
+        xbmc.log("AIRx grid fallback: "+str(exc),xbmc.LOGERROR)
+        show_live_tv_guide_list(items,heading_title,allow_scopes)
+
+def show_live_tv_guide_list(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False):
     """Local-first metadata guide; external schedules are optional cached information."""
     items = sorted_channels(items)
     page = 0

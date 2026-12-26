@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.13' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.14' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.13' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.14' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -158,3 +158,5 @@ check('allow_scopes=True' in main and 'SMART TV GUIDE' in main,'Smart Guide supp
 check('TIMEOUT = 12.0' in remote and 'poll_playback' in service and 'next_stream' in remote,'bounded startup timeout and alternate playback recovery included')
 check(all(u in main for u in ('https://fanatic75.github.io/Torus/','https://goldenfreddy0703.github.io/repository.prism','https://repo.gaiakodi.com/','https://repo.redwizard.xyz')),'four new user-selected source presets included')
 check(all(b.find('texturefocus') is not None and b.find('texturenofocus') is not None for b in buttons),'futuristic home buttons have explicit focus and inactive treatments')
+
+check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_guide_list' in main,'traditional cable grid bundled with local guide fallback')
