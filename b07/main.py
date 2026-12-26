@@ -1909,6 +1909,11 @@ TEST_SOURCE_PRESETS = (
     ("MediaFusion", "https://mhdzumair.github.io/MediaFusion"),
     ("Jacktook", "https://sam-max.github.io/repository.jacktook"),
     ("Unhinged Themes", "https://unhingedthemes.github.io"),
+    # Additional user-supplied test addresses; inspect before installation.
+    ("Torus", "https://fanatic75.github.io/Torus/"),
+    ("Prism", "https://goldenfreddy0703.github.io/repository.prism"),
+    ("Gaia", "https://repo.gaiakodi.com/"),
+    ("Red Wizard", "https://repo.redwizard.xyz"),
     # Public M3U playlist; the import flow offers US-only filtering.
     ("Free-TV M3U (US filter)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
 )
