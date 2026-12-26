@@ -1,5 +1,8 @@
 import unittest
-from cable_grid import timeline_cells, selected_cell
+import sys
+import types
+from unittest.mock import patch
+from cable_grid import timeline_cells, selected_cell, show_grid
 
 class CableGridTests(unittest.TestCase):
     def test_no_epg_is_one_unknown_row(self):
@@ -14,3 +17,87 @@ class CableGridTests(unittest.TestCase):
         rows=timeline_cells([],0,7200)
         self.assertEqual(selected_cell(rows,1800),0)
         self.assertEqual(selected_cell(rows,7200),-1)
+
+
+    def test_scrolling_reuses_existing_guide_controls(self):
+        instances = []
+
+        class FakeControl:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.kwargs = kwargs
+                self.visible = True
+                self.label = ""
+                self.color = kwargs.get("colorDiffuse", "")
+            def setLabel(self, value, *args, **kwargs):
+                self.label = value
+            def setImage(self, value, *args, **kwargs):
+                self.image = value
+            def setColorDiffuse(self, value):
+                self.color = value
+            def setPosition(self, *args):
+                self.position = args
+            def setWidth(self, value):
+                self.width = value
+            def setHeight(self, value):
+                self.height = value
+            def setVisible(self, value):
+                self.visible = value
+
+        class FakeAction:
+            def __init__(self, action_id):
+                self.action_id = action_id
+            def getId(self):
+                return self.action_id
+
+        class FakeWindowDialog:
+            actions = [4, 4, 4, 4, 4, 4, 3]
+            def __init__(self):
+                self.added_controls = []
+                self.add_controls_calls = 0
+                self.add_control_calls = 0
+                instances.append(self)
+            def getWidth(self):
+                return 1280
+            def getHeight(self):
+                return 720
+            def addControls(self, controls):
+                self.add_controls_calls += 1
+                self.added_controls.extend(controls)
+            def addControl(self, control):
+                self.add_control_calls += 1
+                self.added_controls.append(control)
+            def close(self):
+                pass
+            def doModal(self):
+                for action_id in self.actions:
+                    self.onAction(FakeAction(action_id))
+                self.add_control_calls_after_scroll = self.add_control_calls
+
+        fake_gui = types.SimpleNamespace(
+            WindowDialog=FakeWindowDialog,
+            ControlImage=FakeControl,
+            ControlLabel=FakeControl
+        )
+        fake_smart = types.SimpleNamespace(group_id=lambda item: item["key"])
+        fake_epg = types.SimpleNamespace(clean_guide_text=lambda value: value)
+
+        items = [{"key": str(i), "title": "Channel " + str(i)} for i in range(12)]
+        metadata = lambda item: {
+            "name": item["title"], "logo": "", "network": "",
+            "genre": "", "location": "", "country": ""
+        }
+        modules = {
+            "xbmcgui": fake_gui,
+            "smartlibrary": fake_smart,
+            "epg_guide": fake_epg
+        }
+        with patch.dict(sys.modules, modules):
+            show_grid(items, "Test", metadata, lambda item: [], {}, set(), "white")
+
+        dialog = instances[-1]
+        self.assertEqual(dialog.add_controls_calls, 1)
+        self.assertEqual(dialog.row, 5)
+        self.assertEqual(dialog.page, 0)
+        self.assertEqual(dialog.add_control_calls_after_scroll, dialog.add_control_calls)
+        self.assertGreater(len(dialog.added_controls), 0)
