@@ -45,11 +45,11 @@ def favorite_lineup(items, favorites):
         key = group_id(item)
         if key not in favorites or key in seen:
             continue
-        source = next((s for s in item.get("sources", []) if source_allowed(s.get("provider",""), s.get("file",""), "file")), None)
-        if not source:
+        paths = playable_paths(item)
+        if not paths:
             continue
         seen.add(key)
-        result.append({"key": key, "title": str(item["title"]), "path": source["file"]})
+        result.append({"key": key, "title": str(item["title"]), "path": paths[0], "paths": paths})
     return result
 
 def next_position(position, count, direction):
@@ -64,13 +64,57 @@ def programme_banner(programmes, now):
     return None
 
 
-def next_untried_position(position, keys, attempted):
+def next_untried_position(position, keys, attempted, direction=1):
     """Find the next favorite channel not yet rejected by a playback error."""
     if not isinstance(keys, (list, tuple)) or not keys or not isinstance(position, int) or not 0 <= position < len(keys):
         return None
+    if direction not in (-1, 1):
+        return None
     tried = set(attempted or [])
     for offset in range(1, len(keys) + 1):
-        candidate = (position + offset) % len(keys)
+        candidate = (position + direction * offset) % len(keys)
         if keys[candidate] not in tried:
             return candidate
+    return None
+
+
+def playable_paths(item):
+    """Preserve distinct, already validated playback addresses in source order."""
+    return list(dict.fromkeys(s["file"] for s in item.get("sources", [])
+                if source_allowed(s.get("provider", ""), s.get("file", ""), "file")))
+
+
+def channel_metadata(item):
+    """Use source-supplied metadata only; no invented programme or station details."""
+    from epg_guide import clean_guide_text
+    sources = item.get("sources", [])
+    def values(field):
+        return list(dict.fromkeys(clean_guide_text(s.get(field, "")) for s in sources
+                                  if clean_guide_text(s.get(field, ""))))
+    name = clean_guide_text(item.get("title") or "") or "Unnamed channel"
+    logo = next((str(s.get("thumbnail", "")) for s in sources
+                 if str(s.get("thumbnail", "")).startswith(("https://", "http://"))), "")
+    return {"name": name, "network": " / ".join(values("network")),
+            "genre": " / ".join(values("genre")), "country": " / ".join(values("country")),
+            "location": " / ".join(values("city") or values("market") or values("region")),
+            "id": " / ".join(values("tvg_id")), "logo": logo, "count": len(playable_paths(item))}
+
+
+def next_stream(rows, position, direction, excluded, include_current=True, preferred=None):
+    """Try alternatives in the current channel, then advance in the requested direction."""
+    if not rows or direction not in (-1, 1) or not 0 <= position < len(rows):
+        return None
+    excluded = set(excluded or ())
+    preferred = preferred or {}
+    for offset in range(0 if include_current else 1, len(rows) + (0 if include_current else 1)):
+        index = (position + offset * direction) % len(rows)
+        row = rows[index]
+        paths = list(dict.fromkeys([p for p in [row.get("path")] + row.get("paths", []) if p]))
+        best = preferred.get(row["key"])
+        if best in paths:
+            paths.remove(best)
+            paths.insert(0, best)
+        for path in paths:
+            if path not in excluded:
+                return index, path
     return None

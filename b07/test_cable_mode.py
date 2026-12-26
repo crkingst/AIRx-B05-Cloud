@@ -1,5 +1,5 @@
 import unittest
-from cable_mode import favorite_lineup,next_position,next_untried_position,programme_banner,is_live_channel,active_playlist_position
+from cable_mode import favorite_lineup,next_position,next_untried_position,programme_banner,is_live_channel,active_playlist_position,next_stream,channel_metadata
 from smartlibrary import group_id
 
 class CableTests(unittest.TestCase):
@@ -37,6 +37,28 @@ class CableTests(unittest.TestCase):
         self.assertIsNone(next_untried_position(3,keys,["news","sports","movies","local"]))
         self.assertEqual(next_untried_position(2,keys,["movies"]),3)
         self.assertEqual(next_untried_position(0,keys,["news","sports","movies"]),3)
+    def test_alternates_then_directional_skip(self):
+        rows=[{"key":"a","path":"a1","paths":["a1","a2"]},
+              {"key":"b","path":"b1","paths":["b1"]},
+              {"key":"c","path":"c1","paths":["c1"]}]
+        self.assertEqual(next_stream(rows,0,-1,["a1"]),(0,"a2"))
+        self.assertEqual(next_stream(rows,0,-1,["a1","a2"]),(2,"c1"))
+        self.assertEqual(next_stream(rows,0,1,["a1","a2"]),(1,"b1"))
+        self.assertEqual(next_stream(rows,0,1,[],False),(1,"b1"))
+        self.assertEqual(next_stream(rows,0,1,[],True,{"a":"a2"}),(0,"a2"))
+        self.assertIsNone(next_stream(rows,0,-1,["a1","a2","b1","c1"]))
+        self.assertEqual(next_untried_position(0,["a","b","c"],["a"],-1),2)
+    def test_local_metadata_without_epg(self):
+        item=self.item("News")
+        item["sources"][0].update({"network":"Example Network","genre":"News","city":"Massena",
+                                  "thumbnail":"https://example.test/logo.png"})
+        item["sources"].append({"provider":"test","file":"https://example.test/alternate"})
+        meta=channel_metadata(item)
+        self.assertEqual((meta["name"],meta["network"],meta["location"],meta["count"]),
+                         ("News","Example Network","Massena",2))
+        self.assertEqual(meta["logo"],"https://example.test/logo.png")
+        rows=favorite_lineup([item],[group_id(item)])
+        self.assertEqual(len(rows[0]["paths"]),2)
     def test_programme(self):
         p={"start":0,"stop":60,"title":"Example"}
         self.assertEqual(programme_banner([p],59),p)
