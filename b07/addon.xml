@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="plugin.video.airxelite" name="AIRx Media Center" version="0.7.9" provider-name="AIRx">
+<addon id="plugin.video.airxelite" name="AIRx Media Center" version="0.7.10" provider-name="AIRx">
   <requires><import addon="xbmc.python" version="3.0.1"/></requires>
   <extension point="xbmc.python.pluginsource" library="main.py"><provides>video</provides></extension>
+  <extension point="xbmc.service" library="service.py" start="startup"/>
   <extension point="xbmc.addon.metadata"><summary lang="en_GB">AIRx Media Center, powered by Kodi. Search public GitHub repositories for playlists, XMLTV guides and Kodi add-ons; review discoveries before importing or installing. Combine Live TV, movie and series listings from compatible sources.</summary><description lang="en_GB">AIRx searches public GitHub repository metadata and inspects selected repository trees for M3U/M3U8 playlists, XMLTV guides, Kodi repository add-ons and compatible video add-ons. Discoveries are user-reviewed before import or installation. Country tags and stream rights are not independently verified. AIRx does not bypass logins, DRM or geographic restrictions. Radio and podcasts remain in RADIOx.</description><platform>all</platform><license>GPL-2.0-or-later</license></extension>
 </addon>
