@@ -51,12 +51,14 @@ class CableGridTests(unittest.TestCase):
                 return self.action_id
 
         class FakeWindowDialog:
-            actions = [4, 4, 4, 4, 4, 4, 3]
-            def __init__(self):
-                self.added_controls = []
-                self.add_controls_calls = 0
-                self.add_control_calls = 0
-                instances.append(self)
+            actions = [4, 4, 4, 4, 4, 4, 4]
+            def __new__(cls):
+                obj = super().__new__(cls)
+                obj.added_controls = []
+                obj.add_controls_calls = 0
+                obj.add_control_calls = 0
+                instances.append(obj)
+                return obj
             def getWidth(self):
                 return 1280
             def getHeight(self):
@@ -97,7 +99,7 @@ class CableGridTests(unittest.TestCase):
 
         dialog = instances[-1]
         self.assertEqual(dialog.add_controls_calls, 1)
-        self.assertEqual(dialog.row, 5)
-        self.assertEqual(dialog.page, 0)
+        self.assertEqual(dialog.row, 7)
+        self.assertEqual(dialog.page, 6)
         self.assertEqual(dialog.add_control_calls_after_scroll, dialog.add_control_calls)
         self.assertGreater(len(dialog.added_controls), 0)
