@@ -1,5 +1,5 @@
 import unittest
-from cable_mode import favorite_lineup,next_position,programme_banner,is_live_channel,active_playlist_position
+from cable_mode import favorite_lineup,next_position,next_untried_position,programme_banner,is_live_channel,active_playlist_position
 from smartlibrary import group_id
 
 class CableTests(unittest.TestCase):
@@ -30,6 +30,13 @@ class CableTests(unittest.TestCase):
         self.assertEqual(next_position(0,3,-1),2)
         self.assertEqual(next_position(0,1,1),0)
         self.assertIsNone(next_position(0,0,1))
+    def test_skip_unavailable_favorites(self):
+        keys=["news","sports","movies","local"]
+        self.assertEqual(next_untried_position(0,keys,["news"]),1)
+        self.assertEqual(next_untried_position(1,keys,["news","sports"]),2)
+        self.assertIsNone(next_untried_position(3,keys,["news","sports","movies","local"]))
+        self.assertEqual(next_untried_position(2,keys,["movies"]),3)
+        self.assertEqual(next_untried_position(0,keys,["news","sports","movies"]),3)
     def test_programme(self):
         p={"start":0,"stop":60,"title":"Example"}
         self.assertEqual(programme_banner([p],59),p)
