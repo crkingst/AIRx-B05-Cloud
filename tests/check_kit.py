@@ -161,6 +161,7 @@ check(all(b.find('texturefocus') is not None and b.find('texturenofocus') is not
 
 check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_guide_list' in main,'traditional cable grid bundled with local guide fallback')
 
-check('def guide_lineup(items)' in cable and 'guide_lineup(sorted_channels(channel_items))' in main,'temporary channel-surf lineup can be built from any visible guide view')
+cable_mode=(ROOT/'b07/cable_mode.py').read_text(encoding='utf-8')
+check('def guide_lineup(items)' in cable_mode and 'guide_lineup(sorted_channels(channel_items))' in main,'temporary channel-surf lineup can be built from any visible guide view')
 check(main.count('cable_watch(key, channel_items=items)') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
 check('def cable_watch(key="", preferred=None, channel_items=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')
