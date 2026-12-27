@@ -5,7 +5,7 @@
 <controls>
 <control type="image" id="1">
   <left>40</left><top>28</top><width>1840</width><height>520</height>
-  <texture>airx_extreme_hero.jpg</texture><aspectratio>stretch</aspectratio>
+  <texture>special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg</texture><aspectratio>stretch</aspectratio>
 </control>
 <control type="image"><left>45</left><top>562</top><width>1830</width><height>4</height><texture colordiffuse="FF20B8FF">colors/white.png</texture></control>
 <control type="image"><left>45</left><top>944</top><width>1830</width><height>3</height><texture colordiffuse="FFE2B04D">colors/white.png</texture></control>

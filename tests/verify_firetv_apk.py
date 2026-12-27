@@ -27,7 +27,7 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/service.py",
         "assets/addons/plugin.video.airxelite/world_source_hunter.py",
         "assets/addons/plugin.video.airxelite/zip_safety.py",
-        "assets/addons/skin.estuary/media/airx_extreme_hero.jpg",
+        "assets/addons/skin.estuary/resources/airx_extreme_hero.jpg",
     ]
     missing = [item for item in required if item not in names]
     if missing:
@@ -47,9 +47,10 @@ with zipfile.ZipFile(apk) as archive:
     ):
         raise SystemExit("No embedded Python standard library assets found")
     home_xml = archive.read("assets/addons/skin.estuary/xml/Home.xml").decode("utf-8")
-    hero_asset = "assets/addons/skin.estuary/media/airx_extreme_hero.jpg"
-    if "AIRx EXTREME MEDIA CENTER" not in home_xml or "airx_extreme_hero.jpg" not in home_xml or hero_asset not in names:
-        raise SystemExit("AIRx Extreme home overlay or artwork missing")
+    hero_asset = "assets/addons/skin.estuary/resources/airx_extreme_hero.jpg"
+    hero_texture = "special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg"
+    if "AIRx EXTREME MEDIA CENTER" not in home_xml or hero_texture not in home_xml or hero_asset not in names:
+        raise SystemExit("AIRx Extreme home overlay or APK-retained hero artwork missing")
     if archive.read(hero_asset)[:2] != bytes((255, 216)):
         raise SystemExit("AIRx hero artwork is not a valid JPEG")
     import xml.etree.ElementTree as ET

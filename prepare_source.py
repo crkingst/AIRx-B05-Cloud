@@ -351,15 +351,17 @@ def apply(src):
     elif '<string name="app_name">AIRx Extreme Media Center</string>' not in text: raise ValueError('Unexpected Android label template')
     ET.parse(HERE/'overlay/Home.xml')
     shutil.copyfile(HERE/'overlay/Home.xml',home)
-    skin_media=src/'addons/skin.estuary/media'
-    skin_media.mkdir(parents=True,exist_ok=True)
-    shutil.copyfile(HERE/'branding/airx_extreme_hero.jpg',skin_media/'airx_extreme_hero.jpg')
+    # Android packaging intentionally strips loose files from skin media/ and keeps only .xbt.
+    # Store the AIRx hero in resources/ so it is retained in the APK assets directory.
+    skin_resources=src/'addons/skin.estuary/resources'
+    skin_resources.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(HERE/'branding/airx_extreme_hero.jpg',skin_resources/'airx_extreme_hero.jpg')
     media=src/'tools/android/packaging/media'
     for p in media.rglob('ic_launcher.png'): replace_art(p,HERE/'branding/icon.png')
     for p in media.rglob('banner.png'): replace_art(p,HERE/'branding/airx_splash_mediacenter.webp')
     for name,art in [('icon80x80.png','icon.png'),('Splash.png','airx_splash_mediacenter.webp'),('splash.jpg','airx_splash_mediacenter.webp')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Extreme identity, launcher label, eight-tile TV home and original AIRx/Kodi artwork applied; native Kodi library name retained. Other upstream screens remain intact.')
+    print('AIRx Extreme identity, launcher label, eight-tile TV home and original AIRx/Kodi artwork applied; home hero stored in APK-retained skin resources/. Other upstream screens remain intact.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)

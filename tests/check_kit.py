@@ -74,7 +74,7 @@ check(len(buttons)==8 and len(ids)==8,'eight direct TV navigation tiles, no dupl
 check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
-check("'POWERED BY KODI'" in prep and 'airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'AIRx hero artwork clearly credits Kodi')
+check("'POWERED BY KODI'" in prep and 'special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'AIRx hero artwork uses the APK-retained skin resources path')
 check(any(e.text and 'AIRx EXTREME MEDIA CENTER' in e.text for e in root.findall('.//label')),'AIRx home retains product description')
 with tempfile.TemporaryDirectory() as td:
     splash=Path(td)/'splash.webp'
@@ -90,7 +90,7 @@ check(main.count('def featured_repositories():') == 1,'automatic discovery has o
 check('internet_discovery.py' in prep,'internet source module bundled')
 check('tvshowtitle' not in runtime,'Kodi 21.3 directory fields avoid unsupported tvshowtitle')
 check('airx_splash_mediacenter.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
-check('airx_extreme_hero.jpg' in prep and 'airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'approved-style hero artwork is generated and wired into the TV home screen')
+check("skin.estuary/resources" in prep and 'airx_extreme_hero.jpg' in prep and 'special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'approved-style hero artwork is stored outside the Android-stripped media directory and wired into the TV home screen')
 check('zip_safety.py' in prep and 'zip_safety' in main,'storage-aware ZIP safety module is bundled into AIRx')
 check('disable_remote_event_server(src)' in prep,'Fire TV EventServer port-conflict mitigation is applied')
 check('ALL CONTENT FOUND' in main and 'ADD SOURCE' in main and 'SMART TV GUIDE' in main,'AIRx home has five clear choices')
