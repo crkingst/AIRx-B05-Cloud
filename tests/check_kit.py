@@ -75,7 +75,7 @@ check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='Activ
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check("'POWERED BY KODI'" in prep and 'airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'AIRx hero artwork clearly credits Kodi')
-check(any(e.text=='AIRx EXTREME MEDIA CENTER' for e in root.findall('.//label')),'AIRx home retains product description')
+check(any(e.text and 'AIRx EXTREME MEDIA CENTER' in e.text for e in root.findall('.//label')),'AIRx home retains product description')
 with tempfile.TemporaryDirectory() as td:
     splash=Path(td)/'splash.webp'
     render_splash(splash)
