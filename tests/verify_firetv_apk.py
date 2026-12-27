@@ -50,7 +50,7 @@ with zipfile.ZipFile(apk) as archive:
     hero_asset = "assets/addons/skin.estuary/media/airx_extreme_hero.jpg"
     if "AIRx EXTREME MEDIA CENTER" not in home_xml or "airx_extreme_hero.jpg" not in home_xml or hero_asset not in names:
         raise SystemExit("AIRx Extreme home overlay or artwork missing")
-    if not archive.read(hero_asset).startswith(b"\\xff\\xd8"):
+    if archive.read(hero_asset)[:2] != bytes((255, 216)):
         raise SystemExit("AIRx hero artwork is not a valid JPEG")
     import xml.etree.ElementTree as ET
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
