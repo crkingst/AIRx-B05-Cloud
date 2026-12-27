@@ -1,4 +1,4 @@
-name: AIRx Media Center B08.3 Final Smooth Guide Scrolling and Channel Surfing Edition Toshiba 32V35U Fire TV ARMv7
+name: AIRx Media Center B08.4 Final Smooth Guide Scrolling and Channel Surfing Edition Toshiba 32V35U Fire TV ARMv7
 on:
   push:
     branches: [b080-cable-grid-final]
@@ -38,14 +38,14 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B08.3 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B08.4 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B08.3 final Smart Guide and Cable package
+      - name: Upload Toshiba Fire TV B08.4 final Smart Guide and Cable package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.3-FINAL-Traditional-Cable-Grid-15-Sources-Toshiba-32V35U-FireTV-ARMv7
+          name: AIRx-B08.4-FINAL-Traditional-Cable-Grid-17-Presets-4-Movie-Addons-Toshiba-32V35U-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -57,7 +57,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.3-FINAL-FireTV-Build-Log
+          name: AIRx-B08.4-FINAL-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

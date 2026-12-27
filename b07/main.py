@@ -2079,7 +2079,36 @@ TEST_SOURCE_PRESETS = (
     ("Red Wizard", "https://repo.redwizard.xyz"),
     # Public M3U playlist; the import flow offers US-only filtering.
     ("Free-TV M3U (US filter)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
+    # Additional independent archive repositories, reviewed on selection.
+    ("Film Archives", "https://raw.githubusercontent.com/FraserChapman/repository.film.archives/master/film.archives.zip"),
+    ("PythonTrousers — Internet Archive Theater", "https://pythontrousers.github.io/kodi/"),
 )
+
+# No Debrid account is needed for these catalog services. Availability varies.
+MOVIE_TEST_ADDONS = (
+    ("Tubi — free movies and series", "plugin.video.tubitv"),
+    ("Fawesome — free movies and series", "plugin.video.fawesome"),
+    ("Shout Factory TV — movies and series", "plugin.video.shoutfactorytv"),
+    ("Films For Action — documentaries", "plugin.video.filmsforaction"),
+)
+
+def movie_test_addons():
+    selected = D.select("AIRx — Free Movie and Series Add-ons", [name for name, aid in MOVIE_TEST_ADDONS])
+    if selected < 0 or selected >= len(MOVIE_TEST_ADDONS):
+        return
+    name, aid = MOVIE_TEST_ADDONS[selected]
+    try:
+        installed = aid in providers(EXEC)
+    except Exception:
+        installed = False
+    if installed:
+        if D.yesno("Refresh " + name + "?", "Index accessible listings from the installed add-on into AIRx?"):
+            index_selected_sources([aid])
+        return
+    if D.yesno("Install " + name + "?", "Request installation through Kodi's enabled repositories. No Debrid account is needed. Availability, dependencies and playback are not guaranteed. Install only from a trusted repository."):
+        xbmc.executebuiltin("InstallAddon(" + aid + ")")
+        complete_source_install({"addon_id": aid, "name": name, "repository": False}, set())
+
 
 def preloaded_test_sources():
     selected = D.select("AIRx — Preloaded Test Sources", [name for name, url in TEST_SOURCE_PRESETS])
@@ -2092,12 +2121,13 @@ def preloaded_test_sources():
 def add_source_center():
     choices = [
         "Preloaded test sources",
+        "Free movie and series add-ons (no Debrid)",
         "Enter source URL — M3U, ZIP, website or XMLTV",
         "Choose ZIP from this device",
         "Add public US Live TV playlist",
         "Manage saved sources"
     ]
-    actions = [preloaded_test_sources, simple_source, local_zip, add_public_tv, advanced_sources]
+    actions = [preloaded_test_sources, movie_test_addons, simple_source, local_zip, add_public_tv, advanced_sources]
     selected = D.select("AIRx — ADD SOURCE", choices)
     if selected >= 0:
         actions[selected]()
