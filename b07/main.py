@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -33,6 +34,8 @@ from cable_mode import favorite_lineup, guide_lineup, is_live_channel, channel_m
 from cable_remote import start_cable, clear_session, last_channel, read_playback_status
 from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts, is_us_channel, is_us_sports
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
+from zip_safety import (available_bytes, inspect_members, require_space,
+                        LARGE_ARCHIVE_WARNING_BYTES)
 
 BASE = sys.argv[0]
 HANDLE = int(sys.argv[1])
@@ -42,7 +45,6 @@ PROFILE = xbmcvfs.translatePath(xbmcaddon.Addon(ADDON_ID).getAddonInfo("profile"
 CACHE = os.path.join(PROFILE, "catalog.json")
 DOWNLOADS = os.path.join(PROFILE, "downloads")
 MAX_CACHE = 20 * 1024 * 1024
-MAX_ZIP = 50 * 1024 * 1024
 EXEC = xbmc.executeJSONRPC
 CATEGORIES = ["Movies", "TV Series", "Live TV", "Sports", "Documentaries",
               "Classic & Retro", "Kids & Family", "Music & Concerts", "Other"]
@@ -784,20 +786,14 @@ def validate_repository_zip(path):
     try:
         with zipfile.ZipFile(path, "r") as archive:
             members = archive.infolist()
-            if len(members) > 5000:
-                raise ValueError("ZIP contains too many files.")
+            total_size = inspect_members(members)
+            free_bytes = available_bytes(PROFILE)
+            # No fixed expanded-size ceiling: proceed when the device has room
+            # for extraction and AIRx's small operating-storage reserve.
+            require_space(total_size, free_bytes)
             candidates = []
-            total_size = 0
             for member in members:
                 normalized = member.filename.replace("\\", "/")
-                if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized) or any(p == ".." for p in normalized.split("/")):
-                    raise ValueError("ZIP contains an unsafe path.")
-                total_size += int(member.file_size or 0)
-                if total_size > 180 * 1024 * 1024:
-                    raise ValueError("ZIP expands beyond AIRx safety limits.")
-                mode = (member.external_attr >> 16) & 0xFFFF
-                if __import__("stat").S_ISLNK(mode):
-                    raise ValueError("ZIP contains a symbolic link.")
                 if normalized.rsplit("/", 1)[-1] == "addon.xml":
                     candidates.append(normalized)
             if archive.testzip() is not None:
@@ -818,16 +814,28 @@ def validate_repository_zip(path):
                 if parent and parent.split("/")[-1] != addon_id:
                     continue
                 return {"addon_id": addon_id, "name": root.attrib.get("name", addon_id),
-                        "version": root.attrib.get("version", "unknown"), "repository": repository}
+                        "version": root.attrib.get("version", "unknown"), "repository": repository,
+                        "expanded_bytes": total_size, "file_count": len(members),
+                        "free_bytes": free_bytes}
     except (OSError, zipfile.BadZipFile, ET.ParseError) as exc:
         raise ValueError("Could not read a valid Kodi repository ZIP: " + str(exc)[:180])
     raise ValueError("ZIP does not contain a correctly structured Kodi repository or video add-on.")
 
 def install_prepared_repository(path, description):
     details = validate_repository_zip(path)
+    expanded = int(details.get("expanded_bytes", 0) or 0)
+    large_warning = ""
+    if expanded >= LARGE_ARCHIVE_WARNING_BYTES:
+        free = details.get("free_bytes")
+        free_text = ("AIRx measured approximately " + str(int(free // (1024 * 1024))) + " MB free before extraction."
+                     if free is not None else "AIRx could not measure free storage; check device space manually.")
+        large_warning = ("\n\nLarge ZIP: approximately " + str(int(expanded // (1024 * 1024))) +
+                         " MB expanded across " + str(details.get("file_count", 0)) +
+                         " entries. There is no fixed expanded-size ceiling. " + free_text)
     if not D.yesno("Install this source?",
                    description + "\n\n" + details["name"] + "\n" +
                    details["addon_id"] + "  •  v" + details["version"] +
+                   large_warning +
                    "\n\nThird-party add-ons may run code and install dependencies. Continue only if you trust the publisher and have permission to access its content."):
         return
     before = available_ids() if details["repository"] else set()
@@ -889,13 +897,14 @@ def download_and_install(value):
     os.makedirs(DOWNLOADS, exist_ok=True)
     dest = os.path.join(DOWNLOADS, "repository-download.zip")
     try:
-        request = Request(value, headers={"User-Agent": "AIRx-B07/1.0"})
+        free_at_start = available_bytes(PROFILE)
+        request = Request(value, headers={"User-Agent": "AIRx-B08.5/1.0"})
         with urlopen(request, timeout=30) as response:
             if response.geturl().split(":", 1)[0].lower() != "https":
                 raise ValueError("Download redirected away from HTTPS.")
             length = response.headers.get("Content-Length")
-            if length and int(length) > MAX_ZIP:
-                raise ValueError("ZIP exceeds 50 MB.")
+            if length:
+                require_space(int(length), free_at_start)
             total = 0
             with open(dest + ".tmp", "wb") as out:
                 while True:
@@ -903,11 +912,11 @@ def download_and_install(value):
                     if not chunk:
                         break
                     total += len(chunk)
-                    if total > MAX_ZIP:
-                        raise ValueError("ZIP exceeds 50 MB.")
+                    # The available-space check replaces the old 50 MB cap.
+                    require_space(total, free_at_start)
                     out.write(chunk)
         os.replace(dest + ".tmp", dest)
-        details = validate_repository_zip(dest)
+        validate_repository_zip(dest)
         install_prepared_repository(dest, "Source URL: " + value + "\nAIRx verified a Kodi repository manifest.")
     except Exception as exc:
         try:
@@ -915,18 +924,52 @@ def download_and_install(value):
                 os.remove(dest + ".tmp")
         except OSError:
             pass
-        D.ok("AIRx", "Could not install that repository ZIP. Check the URL and compatibility.\n\n" + str(exc)[:260])
+        D.ok("AIRx", "Could not install that repository ZIP. Check the URL, free storage and compatibility.\n\n" + str(exc)[:260])
+
+
+def stage_zip_for_install(path):
+    """Copy a selected Downloads/USB/external ZIP into AIRx staging before validation."""
+    raw = str(path or "")
+    if not raw.lower().split("?", 1)[0].endswith(".zip"):
+        raise ValueError("Choose a ZIP file.")
+    source = xbmcvfs.translatePath(raw)
+    if not xbmcvfs.exists(raw) and not os.path.isfile(source):
+        raise ValueError("AIRx cannot access that ZIP. Check Android storage permission or choose another location.")
+    os.makedirs(DOWNLOADS, exist_ok=True)
+    downloads_root = os.path.realpath(DOWNLOADS)
+    if os.path.isfile(source):
+        try:
+            if os.path.commonpath([os.path.realpath(source), downloads_root]) == downloads_root:
+                return source
+        except ValueError:
+            pass
+    try:
+        source_size = os.path.getsize(source)
+    except OSError:
+        source_size = 0
+    require_space(source_size, available_bytes(PROFILE))
+    basename = os.path.basename(urlsplit(raw).path) or os.path.basename(source) or "selected-source.zip"
+    basename = re.sub(r"[^A-Za-z0-9._-]+", "_", basename)
+    if not basename.lower().endswith(".zip"):
+        basename += ".zip"
+    dest = os.path.join(DOWNLOADS, "import-" + str(int(time.time())) + "-" + basename)
+    if os.path.isfile(source):
+        shutil.copyfile(source, dest)
+    elif not xbmcvfs.copy(raw, dest):
+        raise ValueError("AIRx could not stage that ZIP from the selected storage location.")
+    return dest
+
 
 def local_zip():
-    path = D.browseSingle(1, "Choose a Kodi repository ZIP", "files", mask=".zip")
+    path = D.browseSingle(1, "Choose a Kodi repository or video add-on ZIP — Downloads / USB / external storage", "files", mask=".zip")
     if not path or not xbmcvfs.exists(path):
         return
     try:
-        details = validate_repository_zip(path)
-        install_prepared_repository(path, "Selected ZIP: " + path)
+        staged = stage_zip_for_install(path)
+        validate_repository_zip(staged)
+        install_prepared_repository(staged, "Selected ZIP staged inside AIRx from: " + path)
     except Exception as exc:
         D.ok("AIRx", str(exc)[:300])
-
 
 
 def internet_menu():
@@ -2060,28 +2103,24 @@ def simple_source():
 
 
 TEST_SOURCE_PRESETS = (
-    # Five repositories already present in the previous personal test build.
+    # The same 15 original presets from the previous personal test build.
     ("The Crew", "https://team-crew.github.io/"),
     ("JewRepo", "https://jewbmx.github.io/"),
     ("Umbrella", "https://umbrellaplug.github.io/"),
     ("SlyGuy", "https://slyguy.uk/"),
     ("Diggz Repository", "https://nebulous42069.github.io/diggz/"),
-    # Five additional sources requested for this personal test build.
     ("Forge Releases", "https://silencebob2.github.io/forge-releases/"),
     ("Diggz (TinyURL)", "https://tinyurl.com/diggz123"),
     ("MediaFusion", "https://mhdzumair.github.io/MediaFusion"),
     ("Jacktook", "https://sam-max.github.io/repository.jacktook"),
     ("Unhinged Themes", "https://unhingedthemes.github.io"),
-    # Additional user-supplied test addresses; inspect before installation.
     ("Torus", "https://fanatic75.github.io/Torus/"),
     ("Prism", "https://goldenfreddy0703.github.io/repository.prism"),
     ("Gaia", "https://repo.gaiakodi.com/"),
     ("Red Wizard", "https://repo.redwizard.xyz"),
-    # Public M3U playlist; the import flow offers US-only filtering.
     ("Free-TV M3U (US filter)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
-    # Additional independent archive repositories, reviewed on selection.
-    ("Film Archives", "https://raw.githubusercontent.com/FraserChapman/repository.film.archives/master/film.archives.zip"),
-    ("PythonTrousers — Internet Archive Theater", "https://pythontrousers.github.io/kodi/"),
+    # Official ElementumOrg repository ZIP; repository only, not auto-installed.
+    ("Elementum Repository", "https://github.com/ElementumOrg/repository.elementumorg/releases/download/v0.0.9/repository.elementumorg-0.0.9.zip"),
 )
 
 # No Debrid account is needed for these catalog services. Availability varies.
@@ -2115,7 +2154,10 @@ def preloaded_test_sources():
     if selected < 0 or selected >= len(TEST_SOURCE_PRESETS):
         return
     name, url = TEST_SOURCE_PRESETS[selected]
-    if D.yesno("Inspect " + name + "?", url + "\n\nUnverified third-party source. Use only authorized content. No code is installed without separate confirmation."):
+    notice = url + "\n\nUnverified third-party source. Use only authorized content. No code is installed without separate confirmation."
+    if name == "Elementum Repository":
+        notice += "\n\nElementum uses peer-to-peer transfers. Other peers may see your IP address, and your device may upload data. This adds only the official repository; install the add-on separately and use only content you are authorized to access."
+    if D.yesno("Inspect " + name + "?", notice):
         handle_source_url(url)
 
 def add_source_center():

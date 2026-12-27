@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Offline structural and callback tests. Stub modules are NOT the native runtime."""
-import sys, types, runpy, tempfile, zipfile, xml.etree.ElementTree as ET
+import sys, types, runpy, tempfile, zipfile, re, xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from prepare_source import patch_version, enable_unknown_sources, disable_remote_event_server, render_splash
+from prepare_source import patch_version, enable_unknown_sources, disable_remote_event_server, render_splash, render_home_hero
 count=0
 def check(condition, msg):
     global count
@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.17' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.18' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.17' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.18' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -70,29 +70,44 @@ check('_LOCALS' in epg_source and '_SPORTS' in epg_source and 'return us_feeds[:
 check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/','https://tinyurl.com/diggz123','https://mhdzumair.github.io/MediaFusion','https://sam-max.github.io/repository.jacktook','https://unhingedthemes.github.io')),'five additional requested test repositories are preloaded')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
-check(len(buttons)==6 and len(ids)==6,'six direct main controls, no duplicate IDs')
-check(any(b.findtext('label')=='SMART TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
+check(len(buttons)==8 and len(ids)==8,'eight direct TV navigation tiles, no duplicate IDs')
+check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check(any(e.text=='POWERED BY KODI' for e in root.findall('.//label')),'AIRx home clearly credits Kodi')
-check(any(e.text=='MEDIA CENTER' for e in root.findall('.//label')),'AIRx home retains product description')
+check(any(e.text=='AIRx EXTREME MEDIA CENTER' for e in root.findall('.//label')),'AIRx home retains product description')
 with tempfile.TemporaryDirectory() as td:
     splash=Path(td)/'splash.webp'
     render_splash(splash)
     from PIL import Image
     with Image.open(splash) as im:
         check(im.size == (1920,1080),'1920x1080 AIRx splash generation verified')
+    hero=Path(td)/'hero.jpg'
+    render_home_hero(hero)
+    with Image.open(hero) as im:
+        check(im.size == (1920,540),'1920x540 AIRx Extreme Fire TV hero artwork generated')
 check(main.count('def featured_repositories():') == 1,'automatic discovery has one implementation')
 check('internet_discovery.py' in prep,'internet source module bundled')
 check('tvshowtitle' not in runtime,'Kodi 21.3 directory fields avoid unsupported tvshowtitle')
 check('airx_splash_mediacenter.webp' in prep,'splash artwork is applied to Android/Kodi splash resources')
+check('airx_extreme_hero.jpg' in prep and 'airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'approved-style hero artwork is generated and wired into the TV home screen')
+check('zip_safety.py' in prep and 'zip_safety' in main,'storage-aware ZIP safety module is bundled into AIRx')
 check('disable_remote_event_server(src)' in prep,'Fire TV EventServer port-conflict mitigation is applied')
 check('ALL CONTENT FOUND' in main and 'ADD SOURCE' in main and 'SMART TV GUIDE' in main,'AIRx home has five clear choices')
 check('def live_tv()' in main and 'Filter by Country' in main and 'Filter by Group / Genre' in main,'Live TV library offers country and group filters')
 check('Radio & Podcasts' not in main and 'radio_search' not in main,'AIRx keeps radio and podcasts out of its video menu')
 check('media_class' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'M3U parser tags channel entries for unified Live TV catalog')
 check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
-check({b.findtext('onclick') for b in buttons}=={'ActivateWindow(videos,plugin://plugin.video.airxelite/?action='+a+',return)' for a in ('browse_everything','simple_favorites','add_source_center','movies_tv_menu','easy_guide','auto_github')},'all six buttons use the bundled native video plugin')
+check({b.findtext('onclick') for b in buttons}=={
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=browse_everything,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=simple_favorites,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Movies,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=TV%20Series,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Sports,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=add_source_center,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)'
+},'all eight tiles use real bundled AIRx actions')
 check('patch_every_launch_logo(src)' in prep and 'startXBMCWithLogo' in prep,'cached startup paths use launcher splash')
 check('D.multiselect(' in main and 'bulk_favorites_context' in main and 'addContextMenuItems' in main,'bulk favorites uses native multi-select and remote context actions')
 check('xbmc.Player().play(path)' in main,'existing playback handoff preserved')
@@ -132,8 +147,37 @@ check('playlist_epg_url' in (ROOT/'b07/internet_discovery.py').read_text(encodin
 
 check('live_tv_filters.py' in prep and 'Networks A–Z' in main and 'Local TV settings' in main,'network and local filters are packaged')
 check('choices = ["TV GUIDE", "LOCAL TV", "LIVE TV", "FAVORITES", "MANAGE SOURCES"]' in main,'five agreed Live TV menu items')
-check(all(x in main for x in ("plugin.video.tubitv", "plugin.video.fawesome", "plugin.video.shoutfactorytv", "plugin.video.filmsforaction", "https://pythontrousers.github.io/kodi/", "https://raw.githubusercontent.com/FraserChapman/repository.film.archives/master/film.archives.zip")), "Expanded free movie and archive source presets")
+check(all(x in main for x in ("plugin.video.tubitv", "plugin.video.fawesome", "plugin.video.shoutfactorytv", "plugin.video.filmsforaction", "https://github.com/ElementumOrg/repository.elementumorg/releases/download/v0.0.9/repository.elementumorg-0.0.9.zip")), "Free movie add-ons and official Elementum repository source are present")
 check("actions = [preloaded_test_sources, movie_test_addons, simple_source" in main, "Free movie source menu wired to source center")
+
+
+preset_match = re.search(r"TEST_SOURCE_PRESETS = \((.*?)\n\)", main, re.S)
+preset_entries = re.findall(r'^\s*\("([^"]+)",\s*"([^"]+)"\),', preset_match.group(1), re.M) if preset_match else []
+check(len(preset_entries)==16 and preset_entries[-1][0]=="Elementum Repository" and
+      preset_entries[:15]==[
+        ("The Crew","https://team-crew.github.io/"),
+        ("JewRepo","https://jewbmx.github.io/"),
+        ("Umbrella","https://umbrellaplug.github.io/"),
+        ("SlyGuy","https://slyguy.uk/"),
+        ("Diggz Repository","https://nebulous42069.github.io/diggz/"),
+        ("Forge Releases","https://silencebob2.github.io/forge-releases/"),
+        ("Diggz (TinyURL)","https://tinyurl.com/diggz123"),
+        ("MediaFusion","https://mhdzumair.github.io/MediaFusion"),
+        ("Jacktook","https://sam-max.github.io/repository.jacktook"),
+        ("Unhinged Themes","https://unhingedthemes.github.io"),
+        ("Torus","https://fanatic75.github.io/Torus/"),
+        ("Prism","https://goldenfreddy0703.github.io/repository.prism"),
+        ("Gaia","https://repo.gaiakodi.com/"),
+        ("Red Wizard","https://repo.redwizard.xyz"),
+        ("Free-TV M3U (US filter)","https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8")
+      ], "exact original 15 source presets are preserved with Elementum as number 16")
+check("MAX_ZIP" not in main and "180 * 1024 * 1024" not in main and
+      "require_space" in main and "stage_zip_for_install" in main,
+      "ZIP imports have no fixed expanded-size ceiling and stage external storage")
+zip_safety = (ROOT/'b07/zip_safety.py').read_text(encoding='utf-8')
+check("def inspect_members" in zip_safety and "def require_space" in zip_safety and
+      "ZIP_STORAGE_RESERVE" in zip_safety and "MAX_ZIP_ENTRIES" in zip_safety,
+      "ZIP preflight retains traversal, symlink, entry-count and actual-storage safeguards")
 
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
@@ -154,7 +198,7 @@ check('US-matched live channels' in main and 'public domain movies' in hunter,'U
 
 check('combined_channel_programmes' in main and 'def easy_guide()' in main,'direct guide entry matches schedules across sources')
 
-check('AIRx Media Center' in prep and 'name="AIRx Media Center"' in (ROOT/'b07/addon.xml').read_text(encoding='utf-8'),'Media Center launcher and add-on branding')
+check('AIRx Extreme Media Center' in prep and 'name="AIRx Extreme Media Center"' in (ROOT/'b07/addon.xml').read_text(encoding='utf-8'),'AIRx Extreme Media Center launcher and add-on branding')
 
 check('channel_metadata(item)' in main and 'read_playback_status()' in main,'Smart TV Guide renders channel metadata and observed status from local cache')
 check('allow_scopes=True' in main and 'SMART TV GUIDE' in main,'Smart Guide supports Favorites, US, local, sports and all channels')

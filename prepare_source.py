@@ -2,9 +2,9 @@
 """Apply the private AIRx development overlay to a pinned Kodi source checkout."""
 from pathlib import Path
 import argparse, shutil, re, xml.etree.ElementTree as ET
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image, ImageOps, ImageDraw, ImageFont, ImageFilter
 HERE=Path(__file__).resolve().parent
-IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Media Center B08.4 Final - Smooth Guide Scrolling and Channel Surfing - powered by Kodi.", "VERSION_CODE":"21.3.17"}
+IDENTITY={"COMPANY_NAME":"AIRx", "DEV_NAME":"AIRx development", "APP_PACKAGE":"com.airx.elite.b072", "PACKAGE_IDENTITY":"AIRx.EliteMediaHub.B072", "PACKAGE_DESCRIPTION":"AIRx Extreme Media Center B08.5 Final - Toshiba Fire TV 32-bit ARMv7 - powered by Kodi.", "VERSION_CODE":"21.3.18"}
 
 def patch_version(path):
     lines=path.read_text(encoding='utf-8').splitlines(); seen=set(); out=[]
@@ -76,7 +76,7 @@ def install_elite_addon(src):
     addon='plugin.video.airxelite'
     dest=src/'addons'/addon
     dest.mkdir(parents=True,exist_ok=True)
-    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py','cable_mode.py','cable_grid.py','cable_remote.py','service.py','world_source_hunter.py']:
+    for name in ['addon.xml','main.py','runtime_adapter.py','smartlibrary.py','github_manager.py','internet_discovery.py','epg_guide.py','live_tv_filters.py','unified_source.py','cable_mode.py','cable_grid.py','cable_remote.py','service.py','world_source_hunter.py','zip_safety.py']:
         shutil.copyfile(HERE/'b07'/name,dest/name)
     manifest=src/'system/addon-manifest.xml'
     original=manifest.read_text(encoding='utf-8')
@@ -118,11 +118,117 @@ def render_splash(path):
     x=(w-a-b)/2
     d.text((x,415),'AIR',font=big,fill='#d6f2ff',stroke_width=4,stroke_fill='#2099e9',anchor='lm')
     d.text((x+a,415),'x',font=big,fill='#ffb42d',stroke_width=3,stroke_fill='#ffdc80',anchor='lm')
-    d.text((960,660),'MEDIA CENTER',font=font(65,True),fill='#eef8ff',anchor='mm')
+    d.text((960,660),'EXTREME MEDIA CENTER',font=font(56,True),fill='#eef8ff',anchor='mm')
     d.line((480,735,1440,735),fill='#239fdc',width=3)
     d.text((960,813),'Powered by Kodi',font=font(50),fill='#ffcf75',anchor='mm')
     path.parent.mkdir(parents=True,exist_ok=True)
     im.save(path,'WEBP',quality=94)
+
+
+def render_home_hero(path):
+    """Create original high-contrast 1920x540 AIRx artwork for Fire TV's home screen."""
+    from math import hypot
+    w, h = 1920, 540
+    im = Image.new('RGB', (w, h))
+    pixels = im.load()
+    for y in range(h):
+        for x in range(w):
+            left = max(0.0, 1.0 - hypot((x-250)/900.0, (y-280)/500.0))
+            right = max(0.0, 1.0 - hypot((x-1450)/900.0, (y-270)/520.0))
+            pixels[x,y] = (
+                min(255, int(3 + 10*left + 5*right)),
+                min(255, int(9 + 20*left + 24*right)),
+                min(255, int(20 + 34*left + 58*right))
+            )
+    base = im.convert('RGBA')
+    glow = Image.new('RGBA', (w,h), (0,0,0,0))
+    gd = ImageDraw.Draw(glow)
+    gd.arc((-190,-430,2040,850), 195, 345, fill=(0,155,255,190), width=20)
+    gd.arc((-120,-390,2000,820), 15, 165, fill=(255,177,55,170), width=12)
+    gd.line((55,520,1870,520), fill=(0,155,255,180), width=7)
+    base = Image.alpha_composite(base, glow.filter(ImageFilter.GaussianBlur(20)))
+    d = ImageDraw.Draw(base)
+    font_dir = Path('/usr/share/fonts/truetype/dejavu')
+    def font(size, bold=False):
+        name = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
+        candidate = font_dir/name
+        return ImageFont.truetype(str(candidate), size) if candidate.exists() else ImageFont.load_default()
+
+    d.text((70,18), 'AIR', font=font(104,True), fill='#E8F4FF',
+           stroke_width=3, stroke_fill='#258FCB')
+    d.text((232,18), 'x', font=font(104,True), fill='#FFC04A',
+           stroke_width=3, stroke_fill='#A96A18')
+    d.line((355,38,355,150), fill='#D9AD55', width=4)
+    d.text((400,45), 'AIRx EXTREME MEDIA CENTER', font=font(48,True), fill='#FFD77E')
+    d.text((405,108), 'POWERED BY KODI', font=font(27,True), fill='#E8F4FF')
+
+    d.text((82,205), 'STREAM', font=font(80,True), fill='#F4F8FF',
+           stroke_width=2, stroke_fill='#1B6FA5')
+    d.text((82,292), 'YOUR WORLD', font=font(72,True), fill='#FFC34E',
+           stroke_width=2, stroke_fill='#8A5919')
+    d.line((88,385,700,385), fill='#1AB8FF', width=5)
+    d.text((92,414), 'MOVIES  |  SERIES  |  LIVE TV  |  SPORTS  |  MUSIC',
+           font=font(20,True), fill='#DDEBFA')
+
+    def panel(box):
+        d.rounded_rectangle(box, radius=18, fill=(5,20,39,238),
+                             outline='#168FD5', width=4)
+
+    panel((755,176,1010,450))
+    d.polygon([(785,202),(982,202),(997,245),(775,245)],
+              fill='#253C55', outline='#EAF3FF')
+    for x in (810,855,900,945):
+        d.line((x,205,x+20,244), fill='#F0F5FA', width=5)
+    d.rectangle((800,265,965,410), fill='#7B2529', outline='#E7B95B', width=4)
+    d.polygon([(800,265),(965,265),(948,410),(818,410)],
+              fill='#9B3131', outline='#E7B95B')
+    for x,y in ((820,270),(850,260),(880,274),(912,260),(940,276),(835,292),(900,300)):
+        d.ellipse((x,y,x+24,y+18), fill='#FFE7B1', outline='#D59A3E', width=2)
+    d.text((822,420), 'MOVIES', font=font(19,True), fill='#F7D27C')
+
+    panel((1025,176,1390,450))
+    colors = ['#174D78','#402D65','#1D6C79','#5B3C50','#244F72','#38466D']
+    for row in range(3):
+        for col in range(4):
+            x = 1045 + col*82
+            y = 198 + row*66
+            c = colors[(row*4+col) % len(colors)]
+            d.rounded_rectangle((x,y,x+70,y+52), radius=5,
+                                fill=c, outline='#6CBFEA', width=2)
+            d.line((x+8,y+39,x+61,y+39), fill='#B9D8EE', width=2)
+    d.rounded_rectangle((1120,300,1300,382), radius=10,
+                        fill='#06172C', outline='#F0C36A', width=3)
+    d.text((1150,318), 'LIVE TV', font=font(27,True), fill='#F3F8FF')
+    d.text((1146,352), 'WATCH NOW', font=font(15,True), fill='#71D5FF')
+
+    panel((1405,176,1635,450))
+    d.arc((1425,205,1615,370), 190, 350, fill='#B9E9FF', width=7)
+    for x in range(1435,1615,24):
+        d.line((x,215,x,250), fill='#C5EFFF', width=5)
+    d.rectangle((1430,345,1610,410), fill='#164E36', outline='#8AD59A', width=3)
+    d.line((1520,345,1520,410), fill='#D6E8CF', width=2)
+    d.arc((1485,365,1555,430), 180, 360, fill='#D6E8CF', width=2)
+    d.ellipse((1492,270,1572,350), fill='#F4F7F9', outline='#1B2632', width=5)
+    d.polygon([(1532,271),(1555,284),(1545,311),(1520,307)], fill='#1C2A3A')
+    d.polygon([(1493,309),(1518,306),(1530,331),(1510,349)], fill='#1C2A3A')
+    d.text((1460,416), 'SPORTS', font=font(19,True), fill='#F7D27C')
+
+    panel((1650,176,1875,450))
+    for i,height in enumerate((36,62,94,126,88,58,108,76,42)):
+        x = 1670+i*21
+        d.rounded_rectangle((x,390-height,x+12,390), radius=5,
+                            fill=('#35B9FF' if i%2==0 else '#B07CFF'))
+    d.arc((1690,205,1845,365), 185, 355, fill='#D8E8FF', width=13)
+    d.rounded_rectangle((1682,280,1725,355), radius=16,
+                        fill='#152C48', outline='#D9E9FF', width=5)
+    d.rounded_rectangle((1810,280,1853,355), radius=16,
+                        fill='#152C48', outline='#D9E9FF', width=5)
+    d.text((1710,416), 'MUSIC', font=font(19,True), fill='#F7D27C')
+
+    d.line((65,165,1870,165), fill='#B88B3C', width=2)
+    d.line((65,492,1870,492), fill='#147FC0', width=3)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    base.convert('RGB').save(path, 'JPEG', quality=93, optimize=True)
 
 def patch_every_launch_logo(src):
     """Show the existing Android splash layout before either cached fast path."""
@@ -135,7 +241,7 @@ def patch_every_launch_logo(src):
     anchor='    super.onCreate(savedInstanceState);\n'
     if text.count(anchor)!=1:
         raise ValueError('Unexpected upstream splash onCreate')
-    text=text.replace(anchor,anchor+'\n'+layout+'    mProgress.setVisibility(View.INVISIBLE);\n    mTextView.setText("Loading AIRx Media Center...");\n')
+    text=text.replace(anchor,anchor+'\n'+layout+'    mProgress.setVisibility(View.INVISIBLE);\n    mTextView.setText("Loading AIRx Extreme Media Center...");\n')
     # A brief, non-blocking window allows a cached launch to paint the logo.
     fast='        startXBMC();\n        return;'
     if text.count(fast)!=1:
@@ -231,6 +337,7 @@ def apply(src):
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
         if not p.is_file(): raise FileNotFoundError(p)
     render_splash(HERE/'branding/airx_splash_mediacenter.webp')
+    render_home_hero(HERE/'branding/airx_extreme_hero.jpg')
     patch_native_installer(src)
     patch_cable_keymaps(src)
     patch_every_launch_logo(src)
@@ -240,16 +347,19 @@ def apply(src):
     install_elite_addon(src)
     strings=src/'tools/android/packaging/xbmc/strings.xml.in'
     text=strings.read_text(encoding='utf-8')
-    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Media Center'), encoding='utf-8')
-    elif '<string name="app_name">AIRx Media Center</string>' not in text: raise ValueError('Unexpected Android label template')
+    if '@APP_NAME@' in text: strings.write_text(text.replace('@APP_NAME@','AIRx Extreme Media Center'), encoding='utf-8')
+    elif '<string name="app_name">AIRx Extreme Media Center</string>' not in text: raise ValueError('Unexpected Android label template')
     ET.parse(HERE/'overlay/Home.xml')
     shutil.copyfile(HERE/'overlay/Home.xml',home)
+    skin_media=src/'addons/skin.estuary/media'
+    skin_media.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(HERE/'branding/airx_extreme_hero.jpg',skin_media/'airx_extreme_hero.jpg')
     media=src/'tools/android/packaging/media'
     for p in media.rglob('ic_launcher.png'): replace_art(p,HERE/'branding/icon.png')
     for p in media.rglob('banner.png'): replace_art(p,HERE/'branding/airx_splash_mediacenter.webp')
     for name,art in [('icon80x80.png','icon.png'),('Splash.png','airx_splash_mediacenter.webp'),('splash.jpg','airx_splash_mediacenter.webp')]:
         p=src/'media'/name
         if p.exists(): replace_art(p,HERE/'branding'/art)
-    print('AIRx Android identity, launcher label and five-control home overlay and AIRx/Kodi branding applied; native Kodi library name retained. Other upstream screens remain intact.')
+    print('AIRx Extreme identity, launcher label, eight-tile TV home and original AIRx/Kodi artwork applied; native Kodi library name retained. Other upstream screens remain intact.')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);apply(p.parse_args().source)
