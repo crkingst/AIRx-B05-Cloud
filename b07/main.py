@@ -962,7 +962,10 @@ def stage_zip_for_install(path):
 
 def local_zip():
     path = D.browseSingle(1, "Choose a Kodi repository or video add-on ZIP — Downloads / USB / external storage", "files", mask=".zip")
-    if not path or not xbmcvfs.exists(path):
+    if not path:
+        return
+    translated = xbmcvfs.translatePath(path)
+    if not xbmcvfs.exists(path) and not os.path.isfile(translated):
         return
     try:
         staged = stage_zip_for_install(path)

@@ -46,8 +46,12 @@ with zipfile.ZipFile(apk) as archive:
         for name in names
     ):
         raise SystemExit("No embedded Python standard library assets found")
-    if b"AIRx" not in archive.read("assets/addons/skin.estuary/xml/Home.xml") or b"POWERED BY KODI" not in archive.read("assets/addons/skin.estuary/xml/Home.xml"):
-        raise SystemExit("AIRx home overlay missing")
+    home_xml = archive.read("assets/addons/skin.estuary/xml/Home.xml").decode("utf-8")
+    hero_asset = "assets/addons/skin.estuary/media/airx_extreme_hero.jpg"
+    if "AIRx EXTREME MEDIA CENTER" not in home_xml or "airx_extreme_hero.jpg" not in home_xml or hero_asset not in names:
+        raise SystemExit("AIRx Extreme home overlay or artwork missing")
+    if not archive.read(hero_asset).startswith(b"\\xff\\xd8"):
+        raise SystemExit("AIRx hero artwork is not a valid JPEG")
     import xml.etree.ElementTree as ET
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
     if manifest.attrib.get("name") != "AIRx Extreme Media Center":

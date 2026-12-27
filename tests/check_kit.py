@@ -74,7 +74,7 @@ check(len(buttons)==8 and len(ids)==8,'eight direct TV navigation tiles, no dupl
 check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
-check(any(e.text=='POWERED BY KODI' for e in root.findall('.//label')),'AIRx home clearly credits Kodi')
+check("'POWERED BY KODI'" in prep and 'airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'AIRx hero artwork clearly credits Kodi')
 check(any(e.text=='AIRx EXTREME MEDIA CENTER' for e in root.findall('.//label')),'AIRx home retains product description')
 with tempfile.TemporaryDirectory() as td:
     splash=Path(td)/'splash.webp'

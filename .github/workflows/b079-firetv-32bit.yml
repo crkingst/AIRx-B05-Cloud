@@ -45,7 +45,7 @@ jobs:
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-EXTREME-B08.5-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-Toshiba-32V35U-FireTV-ARMv7
+          name: AIRx-EXTREME-B08.5-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
