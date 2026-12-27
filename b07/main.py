@@ -2066,6 +2066,7 @@ TEST_SOURCE_PRESETS = (
     ("Umbrella", "https://umbrellaplug.github.io/"),
     ("SlyGuy", "https://slyguy.uk/"),
     ("Diggz Repository", "https://nebulous42069.github.io/diggz/"),
+    ("Diggz Repository (alternate HTTPS)", "https://diggz1.me/diggzrepo/"),
     # Five additional sources requested for this personal test build.
     ("Forge Releases", "https://silencebob2.github.io/forge-releases/"),
     ("Diggz (TinyURL)", "https://tinyurl.com/diggz123"),
