@@ -97,15 +97,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(manual_provider_shortcuts(enabled, "TV Series"),
                          [("Elementum TV Series", "plugin://plugin.video.elementum/shows/")])
 
-    def test_engine_saved_media_shortcuts_are_manual_only(self):
-        enabled = {"plugin.video.torrest":"Torrest", "plugin.video.jacktorr":"JackTorr"}
-        for category in ("Movies", "TV Series"):
-            self.assertEqual(manual_provider_shortcuts(enabled, category),
-                [("Torrest — saved media", "plugin://plugin.video.torrest/torrents"),
-                 ("JackTorr — saved media", "plugin://plugin.video.jacktorr/torrents")])
-        for ident in enabled:
-            self.assertFalse(supports_background_index(ident))
-
     def test_elementum_only_reads_saved_library(self):
         provider = "plugin.video.elementum"
         seen = []

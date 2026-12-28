@@ -19,7 +19,7 @@ import xbmcplugin
 import xbmcvfs
 
 from smartlibrary import merge, search, group_id, source_allowed
-from addon_settings import ELEMENTUM_ID, OVERLAY_SETTINGS, overlay_enabled, set_overlay, record_overlay_choice, apply_default_once
+from addon_settings import ELEMENTUM_ID, overlay_enabled, set_overlay, record_overlay_choice, apply_default_once
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
                              index_provider, supports_background_index, manual_provider_shortcuts,
@@ -1323,50 +1323,39 @@ def available_addons():
 
 def configure_addon(addon_id):
     try:
-        if addon_id in OVERLAY_SETTINGS:
-            apply_default_once(xbmcaddon.Addon, PROFILE, addon_id)
+        if addon_id == ELEMENTUM_ID:
+            apply_default_once(xbmcaddon.Addon, PROFILE)
         xbmcaddon.Addon(addon_id).openSettings()
     except Exception as exc:
         D.ok("AIRx — Add-on Settings", "Could not open configuration.\n" + str(exc)[:180])
 
-def engine_settings_menu(addon_id, name):
+def elementum_settings_menu():
     try:
-        addon = xbmcaddon.Addon(addon_id)
+        addon = xbmcaddon.Addon(ELEMENTUM_ID)
     except Exception:
-        D.ok("AIRx — " + name, name + " is not installed or available.")
+        D.ok("AIRx — Elementum", "Elementum is not installed or available.")
         return
-    apply_default_once(xbmcaddon.Addon, PROFILE, addon_id)
+    apply_default_once(xbmcaddon.Addon, PROFILE)
     while not xbmc.Monitor().abortRequested():
         try:
-            enabled = overlay_enabled(addon, addon_id)
+            enabled = overlay_enabled(addon)
             label = "Playback overlay: " + ("ON — turn OFF" if enabled else "OFF — turn ON")
         except Exception:
             enabled = None
             label = "Playback overlay setting unavailable"
-        action = D.select("AIRx — " + name + " Settings", ["Open " + name + " settings", label])
+        action = D.select("AIRx — Elementum Settings", ["Open Elementum settings", label])
         if action < 0:
             return
         if action == 0:
-            configure_addon(addon_id)
-            addon = xbmcaddon.Addon(addon_id)
+            configure_addon(ELEMENTUM_ID)
+            addon = xbmcaddon.Addon(ELEMENTUM_ID)
         elif action == 1 and enabled is not None:
             try:
-                set_overlay(addon, not enabled, addon_id)
-                record_overlay_choice(PROFILE, addon_id)
-                notify(name + " playback overlay " + ("OFF" if enabled else "ON"))
+                set_overlay(addon, not enabled)
+                record_overlay_choice(PROFILE)
+                notify("Elementum playback overlay " + ("OFF" if enabled else "ON"))
             except Exception as exc:
-                D.ok("AIRx — " + name, str(exc)[:200])
-
-def elementum_settings_menu():
-    engine_settings_menu(ELEMENTUM_ID, "Elementum")
-
-def streaming_engine_settings():
-    names = [(ELEMENTUM_ID, "Elementum"), ("plugin.video.torrest", "Torrest"),
-             ("plugin.video.jacktorr", "JackTorr")]
-    index = D.select("AIRx — Playback engine settings", [n for _, n in names])
-    if index >= 0:
-        engine_settings_menu(*names[index])
-
+                D.ok("AIRx — Elementum", str(exc)[:200])
 
 def manage_addons():
     try:
@@ -1390,8 +1379,8 @@ def manage_addons():
     while not xbmc.Monitor().abortRequested():
         actions = ["Configure add-on", "Enable add-on" if not item.get("enabled") else "Disable add-on",
                    "Open Kodi add-on manager"]
-        if addon_id in OVERLAY_SETTINGS:
-            actions.append("Playback overlay settings")
+        if addon_id == ELEMENTUM_ID:
+            actions.append("Elementum playback overlay")
         action = D.select(str(item.get("name") or addon_id), actions)
         if action < 0:
             return
@@ -1407,8 +1396,8 @@ def manage_addons():
         elif action == 2:
             xbmc.executebuiltin("ActivateWindow(addonbrowser)")
             return
-        elif action == 3 and addon_id in OVERLAY_SETTINGS:
-            engine_settings_menu(addon_id, str(item.get("name") or addon_id))
+        elif action == 3:
+            elementum_settings_menu()
 
 def manage_sources():
     try:
@@ -2176,8 +2165,8 @@ def browse_everything():
 
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Playback Engine Settings / Overlay"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, streaming_engine_settings]
+               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Elementum Settings / Overlay"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu]
     while not xbmc.Monitor().abortRequested():
         selected = D.select("AIRx — Manage Sources", choices)
         if selected < 0:
@@ -2262,50 +2251,16 @@ def preloaded_test_sources():
     if D.yesno("Inspect " + name + "?", notice):
         handle_source_url(url)
 
-def streaming_engine_tests():
-    choices = [("Torrest — Android ARM", "plugin.video.torrest"),
-               ("JackTorr — compatible installed repository", "plugin.video.jacktorr")]
-    index = D.select("AIRx — Personal media engine tests", [name for name, _ in choices])
-    if index < 0:
-        return
-    name, addon_id = choices[index]
-    try:
-        installed = addon_id in providers(EXEC)
-    except Exception:
-        installed = False
-    if installed:
-        engine_settings_menu(addon_id, name.split(" — ")[0])
-        return
-    if not D.yesno("Install " + name + "?", "Use only media you own or have permission to access. Peer-to-peer transfers may expose your IP and upload data. Third-party code and device compatibility are not guaranteed."):
-        return
-    if addon_id == "plugin.video.torrest":
-        handle_source_url("https://github.com/i96751414/plugin.video.torrest/releases/download/v0.0.22/plugin.video.torrest-0.0.22.android_arm.zip")
-    else:
-        try:
-            available = any(a.get("addonid") == addon_id and not a.get("broken") for a in available_video_addons(EXEC))
-        except Exception:
-            available = False
-        if not available:
-            D.ok("AIRx — JackTorr", "JackTorr is not available in the enabled Kodi repositories. Import a trusted compatible publisher ZIP using Add Source. The latest binary was not verified.")
-            return
-        xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
-        if wait_for_source(addon_id):
-            apply_default_once(xbmcaddon.Addon, PROFILE, addon_id)
-            engine_settings_menu(addon_id, "JackTorr")
-        else:
-            D.ok("AIRx — JackTorr", "Installation not confirmed. Check dependencies and compatibility.")
-
 def add_source_center():
     choices = [
         "Preloaded test sources",
         "Free movie and series add-ons (no Debrid)",
-        "Personal media engine tests",
         "Enter source URL — M3U, ZIP, website or XMLTV",
         "Choose ZIP from this device",
         "Add public US Live TV playlist",
         "Manage saved sources"
     ]
-    actions = [preloaded_test_sources, movie_test_addons, streaming_engine_tests, simple_source, local_zip, add_public_tv, advanced_sources]
+    actions = [preloaded_test_sources, movie_test_addons, simple_source, local_zip, add_public_tv, advanced_sources]
     selected = D.select("AIRx — ADD SOURCE", choices)
     if selected >= 0:
         actions[selected]()
