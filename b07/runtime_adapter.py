@@ -110,6 +110,33 @@ MANUAL_ONLY_PROVIDERS = frozenset()
 def supports_background_index(provider):
     return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
 
+def elementum_status(execute):
+    """Look up Elementum by exact ID, independent of filtered video listings."""
+    try:
+        result = rpc(execute, "Addons.GetAddonDetails", {
+            "addonid": ELEMENTUM,
+            "properties": ["name", "version", "installed", "enabled", "broken"]
+        })
+        addon = result.get("addon")
+    except Exception:
+        return {"state": "unknown", "version": ""}
+    if not isinstance(addon, dict) or addon.get("addonid") != ELEMENTUM:
+        return {"state": "unknown", "version": ""}
+    broken = addon.get("broken")
+    if addon.get("installed") is False:
+        state = "not installed"
+    elif broken not in (False, None, "", "false", "False"):
+        state = "broken"
+    elif addon.get("enabled") is False:
+        state = "disabled"
+    elif addon.get("enabled") is True and addon.get("installed") is not False:
+        state = "enabled"
+    else:
+        state = "unknown"
+    return {"state": state, "version": str(addon.get("version") or ""),
+            "reason": str(broken) if state == "broken" else ""}
+
+
 def manual_provider_shortcuts(enabled, category=None):
     """Build category links without invoking add-on code."""
     if ELEMENTUM not in enabled:

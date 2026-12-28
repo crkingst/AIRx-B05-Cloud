@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts, elementum_series_folder)
+                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts, elementum_series_folder, elementum_status)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -96,6 +96,24 @@ class RuntimeTests(unittest.TestCase):
                          [("Elementum Movies", "plugin://plugin.video.elementum/movies/")])
         self.assertEqual(manual_provider_shortcuts(enabled, "TV Series"),
                          [("Elementum TV Series", "plugin://plugin.video.elementum/shows/")])
+
+    def test_exact_elementum_status(self):
+        def execute(request):
+            q = json.loads(request)
+            self.assertEqual(q["method"], "Addons.GetAddonDetails")
+            self.assertEqual(q["params"]["addonid"], "plugin.video.elementum")
+            return json.dumps({"result":{"addon":{"addonid":"plugin.video.elementum",
+                "installed":True,"enabled":True,"broken":False,"version":"1.0"}}})
+        self.assertEqual(elementum_status(execute)["state"], "enabled")
+    def test_elementum_disabled_status(self):
+        def execute(request):
+            return json.dumps({"result":{"addon":{"addonid":"plugin.video.elementum",
+                "installed":True,"enabled":False,"broken":False}}})
+        self.assertEqual(elementum_status(execute)["state"], "disabled")
+    def test_elementum_missing_status_not_assumed_from_rpc_error(self):
+        def execute(request):
+            return json.dumps({"error":{"message":"unknown addon"}})
+        self.assertEqual(elementum_status(execute)["state"], "unknown")
 
     def test_elementum_only_reads_saved_library(self):
         provider = "plugin.video.elementum"

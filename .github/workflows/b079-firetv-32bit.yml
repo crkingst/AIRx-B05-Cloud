@@ -1,24 +1,14 @@
-name: AIRx Extreme Media Center B08.9 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
+name: AIRx Extreme Media Center B09.0 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
 on:
-  push:
-    branches: [b089-final-guide]
-    paths:
-      - '.github/workflows/b079-firetv-32bit.yml'
-      - 'build_firetv_b07.sh'
-      - 'b07/**'
-      - 'overlay/**'
-      - 'branding/**'
-      - 'tests/**'
-      - 'prepare_source.py'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: airx-b089-final-guide-armv7
+  group: airx-b090-elementum-access-armv7
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b089-final-guide' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b090-elementum-access' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -36,14 +26,14 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B08.9 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B09.0 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B08.9 final seven-day guide package
+      - name: Upload Toshiba Fire TV B09.0 final seven-day guide package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-EXTREME-B08.9-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-FireTV-ARMv7
+          name: AIRx-EXTREME-B09.0-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -55,7 +45,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.9-FINAL-FireTV-Build-Log
+          name: AIRx-B09.0-FINAL-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

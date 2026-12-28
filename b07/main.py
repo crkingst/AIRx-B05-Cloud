@@ -23,7 +23,7 @@ from addon_settings import ELEMENTUM_ID, overlay_enabled, set_overlay, record_ov
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
                              index_provider, supports_background_index, manual_provider_shortcuts,
-                             elementum_series_folder)
+                             elementum_series_folder, elementum_status, ELEMENTUM_ROOT)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -156,6 +156,7 @@ def media_folder(name):
             folder("ALL INDEXED " + name.upper() + " (" + str(len(matching)) + ")",
                    "media_folder", name=name, media_view="all")
             folder(name.upper() + " FAVORITES", "media_folder", name=name, media_view="favorites")
+            folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")
             try:
                 shortcuts = manual_provider_shortcuts(providers(EXEC), name)
             except Exception:
@@ -1321,6 +1322,71 @@ def available_addons():
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
     complete_source_install({"addon_id": addon_id, "name": name, "repository": False}, set())
 
+def elementum_hub():
+    status = elementum_status(EXEC)
+    state = status["state"]
+    can_open = state == "enabled"
+    if state == "unknown":
+        # A filtered or unsupported JSON-RPC response is not proof of absence.
+        try:
+            can_open = bool(xbmcaddon.Addon(ELEMENTUM_ID).getAddonInfo("id") == ELEMENTUM_ID)
+        except Exception:
+            pass
+    if can_open:
+        for label, path in (("OPEN FULL ELEMENTUM", ELEMENTUM_ROOT),
+                            ("ELEMENTUM MOVIES", ELEMENTUM_ROOT + "movies/"),
+                            ("ELEMENTUM TV SERIES", ELEMENTUM_ROOT + "shows/")):
+            item = xbmcgui.ListItem(label=label)
+            item.setArt({"icon": "DefaultFolder.png"})
+            xbmcplugin.addDirectoryItem(HANDLE, path, item, True)
+        folder("ELEMENTUM SETTINGS / TRAKT / OVERLAY", "elementum_settings")
+    folder("INSTALLATION STATUS: " + state.upper(), "elementum_repair")
+    folder("REPAIR / ENABLE ELEMENTUM", "elementum_repair")
+    finish()
+
+
+def elementum_repair():
+    status = elementum_status(EXEC)
+    state = status["state"]
+    detail = "Kodi reports: " + state + (" • v" + status["version"] if status["version"] else "")
+    if status.get("reason"):
+        detail += "\n" + status["reason"][:200]
+    if state == "disabled":
+        if D.yesno("Elementum disabled", detail + "\nEnable the existing add-on?"):
+            try:
+                set_enabled(EXEC, ELEMENTUM_ID, True)
+                apply_default_once(xbmcaddon.Addon, PROFILE)
+            except Exception as exc:
+                D.ok("AIRx — Elementum", str(exc)[:200])
+    elif state == "enabled":
+        D.ok("AIRx — Elementum", detail + "\nOpen Full Elementum to use its original interface. Check Trakt authorization in its settings.")
+    else:
+        # Do not reinstall, uninstall or erase the add-on profile automatically.
+        action = D.select(detail, ["Refresh Kodi repository catalogs",
+                          "Request Elementum install from enabled repositories",
+                          "Inspect official Elementum repository ZIP",
+                          "Open Elementum settings (if installed)"])
+        if action == 0:
+            xbmc.executebuiltin("UpdateAddonRepos")
+            notify("Repository refresh requested. Reopen this menu when complete.")
+        elif action == 1 and D.yesno("Install / repair Elementum?", "Request Kodi to install the add-on from a trusted enabled repository. Existing user data is not intentionally removed."):
+            xbmc.executebuiltin("InstallAddon(" + ELEMENTUM_ID + ")")
+            monitor = xbmc.Monitor()
+            for _ in range(30):
+                if monitor.waitForAbort(1):
+                    break
+                if elementum_status(EXEC)["state"] == "enabled":
+                    apply_default_once(xbmcaddon.Addon, PROFILE)
+                    break
+            D.ok("AIRx — Elementum", "Current status: " + elementum_status(EXEC)["state"])
+        elif action == 2:
+            url = next(url for name, url in TEST_SOURCE_PRESETS if name == "Elementum Repository")
+            if D.yesno("Inspect official repository?", url + "\nOnly install trusted code and use media you are authorized to access."):
+                handle_source_url(url)
+        elif action == 3:
+            elementum_settings_menu()
+
+
 def configure_addon(addon_id):
     try:
         if addon_id == ELEMENTUM_ID:
@@ -2165,14 +2231,14 @@ def browse_everything():
 
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Elementum Settings / Overlay"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu]
+               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Elementum Settings / Overlay", "Elementum Status / Repair"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu, elementum_repair]
     while not xbmc.Monitor().abortRequested():
         selected = D.select("AIRx — Manage Sources", choices)
         if selected < 0:
             return
         actions[selected]()
-        if selected != 4:
+        if selected not in (4, 5):
             return
 
 def quick_search():
@@ -2348,6 +2414,14 @@ def dispatch(action):
         movies_tv_menu()
     elif action == "media_folder":
         media_folder(ARGS.get("name", ["Movies"])[0])
+    elif action == "elementum_hub":
+        elementum_hub()
+    elif action == "elementum_settings":
+        elementum_settings_menu()
+        elementum_hub()
+    elif action == "elementum_repair":
+        elementum_repair()
+        elementum_hub()
     elif action == "more_video_menu":
         more_video_menu()
     elif action == "library_menu":
