@@ -21,7 +21,7 @@ import xbmcvfs
 from smartlibrary import merge, search, group_id, source_allowed
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
-                             index_provider)
+                             index_provider, supports_background_index)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -1352,7 +1352,8 @@ def refresh(automatic=False):
         enabled = {}
     data = read_cache()
     sources = [source for source in _internet_sources(data) if source.get("enabled", True)]
-    ids = list(enabled)
+    skipped = [ident for ident in enabled if not supports_background_index(ident)]
+    ids = [ident for ident in enabled if supports_background_index(ident)]
     if automatic:
         now = time.time()
         if now - float(data.get("_last_auto_attempt", 0) or 0) < 6*3600:
@@ -1372,7 +1373,7 @@ def refresh(automatic=False):
         write_cache(data)
     if not ids and not sources:
         if not automatic:
-            D.ok("AIRx", "No enabled video add-ons or saved internet feeds were found. Add a repository or playlist first.")
+            D.ok("AIRx", "No sources available for background scanning. Interactive add-ons remain available in the native video add-ons browser.")
         return
     total_tasks = len(ids) + len(sources)
     if not automatic and not D.yesno("Refresh all entertainment feeds",
@@ -1445,6 +1446,7 @@ def refresh(automatic=False):
     D.ok("AIRx — Library Refresh",
          "Sources scanned: " + str(done) + "\nPlayable entries indexed: " +
          str(total_items) + "\nSources unavailable: " + str(failed) +
+         "\nInteractive add-ons skipped: " + str(len(skipped)) +
          "\nTV guides updated: " + str(epg_updated) +
          "\nTV guides unavailable: " + str(epg_failed) + ("\n\n" + "\n".join(failures[:8]) if failures else "") +
          "\n\nSome providers limit what they expose. Streams may be region-restricted or unavailable.")
@@ -1677,6 +1679,9 @@ def index_selected_sources(ids):
                 break
             progress.update(int(i*100/max(1,len(ids))), str(ident))
             try:
+                if not supports_background_index(ident):
+                    errors.append(ident + ": manual browsing only; unattended scan skipped")
+                    continue
                 rows = index_provider(EXEC, ident, lambda: progress.iscanceled() or monitor.abortRequested())
                 if rows is None:
                     break

@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID)
+                             listing, index_provider, ADDON_ID, supports_background_index)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -83,6 +83,31 @@ class RuntimeTests(unittest.TestCase):
     def test_reject_cross_provider_directory(self):
         with self.assertRaises(ValueError):
             listing(self.fake, "plugin.video.demo", "plugin://plugin.video.other/")
+
+    def test_interactive_provider_is_never_executed(self):
+        def unexpected(request):
+            self.fail("Manual-only provider must not execute any directory RPC")
+        self.assertFalse(supports_background_index("plugin.video.elementum"))
+        self.assertEqual(index_provider(unexpected, "plugin.video.elementum"), [])
+
+    def test_skip_interactive_directory_and_command_file(self):
+        provider = "plugin.video.demo"
+        seen = []
+        def execute(request):
+            path = json.loads(request)["params"]["directory"]
+            seen.append(path)
+            if path == "plugin://" + provider + "/":
+                rows = [row(provider, "directory", "insert/", "[COLOR red]Insert file or URL[/COLOR]"),
+                        row(provider, "directory", "menu?action=login", "Connect"),
+                        row(provider, "file", "settings", "Settings"),
+                        row(provider, "directory", "movies/", "Movies")]
+            elif path == "plugin://" + provider + "/movies/":
+                rows = [row(provider, "file", "play/example", "Public domain film")]
+            else:
+                self.fail("Interactive route executed: " + path)
+            return json.dumps({"result": {"files": rows}})
+        self.assertEqual([x["title"] for x in index_provider(execute, provider)], ["Public domain film"])
+        self.assertEqual(len(seen), 2)
 
     def test_cancel(self):
         self.assertIsNone(index_provider(self.fake, "plugin.video.demo", lambda: True))

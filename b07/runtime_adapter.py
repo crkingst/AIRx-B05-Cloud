@@ -1,5 +1,7 @@
 """Kodi runtime discovery, media source listing and bounded add-on indexing."""
 import json
+import re
+from urllib.parse import urlsplit, unquote
 from smartlibrary import source_allowed
 
 ADDON_ID = "plugin.video.airxelite"
@@ -97,8 +99,27 @@ def listing(execute, provider, path):
             valid.append(row)
     return valid
 
+# Known interactive providers remain available through the native add-on browser.
+MANUAL_ONLY_PROVIDERS = frozenset({"plugin.video.elementum"})
+
+def supports_background_index(provider):
+    return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
+
+def interactive_directory(row):
+    """Avoid obvious interactive command menus during unattended traversal."""
+    label = str(row.get("label") or row.get("title") or "")
+    label = re.sub(r"\[/?(?:COLOR(?: [^\]]*)?|B|I|UPPERCASE|LOWERCASE)\]", "", label, flags=re.I)
+    label = re.sub(r"[^a-z0-9]+", " ", label.casefold()).strip()
+    if re.match(r"^(?:search|settings|preferences|sign in|sign out|login|log in|logout|log out|account|clear cache|add torrent|insert torrent|insert file|add file|enter url|insert url|add url|enter file|choose file|select file|browse file|open file|manual search|paste url)(?: |$)", label):
+        return True
+    path = urlsplit(str(row.get("file") or ""))
+    route = unquote(path.path + "?" + path.query).casefold()
+    return bool(re.search(r"(?:^|[/?&=])(?:settings|login|logout|search|addtorrent|add_torrent|insert|insert_file|insert_url|add_url|add_file|input|choose_file|select_file|clear_cache)(?:$|[/&?=])", route))
+
 def index_provider(execute, provider, cancelled=lambda: False):
     """Bounded recursive scan. Keeps direct HTTP(S) stream targets and plugin routes."""
+    if not supports_background_index(provider):
+        return []
     root = "plugin://" + provider + "/"
     pending = [(root, 0, [])]
     visited = set()
@@ -121,6 +142,8 @@ def index_provider(execute, provider, cancelled=lambda: False):
         for row in rows:
             if cancelled():
                 return None
+            if interactive_directory(row):
+                continue
             kind = row.get("filetype")
             if kind == "directory":
                 if depth < MAX_INDEX_DEPTH and len(pending) + directory_count < MAX_INDEX_DIRS:
