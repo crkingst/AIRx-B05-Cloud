@@ -23,7 +23,8 @@ from addon_settings import ELEMENTUM_ID, overlay_enabled, set_overlay, record_ov
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
                              index_provider, supports_background_index, manual_provider_shortcuts,
-                             elementum_series_folder, elementum_status, ELEMENTUM_ROOT)
+                             elementum_series_folder, elementum_status, ELEMENTUM_ROOT,
+                             addon_status, GAIA, GAIA_ROOT)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -157,6 +158,7 @@ def media_folder(name):
                    "media_folder", name=name, media_view="all")
             folder(name.upper() + " FAVORITES", "media_folder", name=name, media_view="favorites")
             folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")
+            folder("GAIA — FULL MENU / STATUS", "gaia_hub")
             try:
                 shortcuts = manual_provider_shortcuts(providers(EXEC), name)
             except Exception:
@@ -1400,6 +1402,51 @@ def elementum_repair():
             elementum_settings_menu()
 
 
+def gaia_hub():
+    status = addon_status(EXEC, GAIA)
+    state = status["state"]
+    can_open = state == "enabled"
+    if state == "unknown":
+        try:
+            can_open = xbmcaddon.Addon(GAIA).getAddonInfo("id") == GAIA
+        except Exception:
+            pass
+    if can_open:
+        item = xbmcgui.ListItem(label="OPEN FULL GAIA — MOVIES / SHOWS")
+        item.setArt({"icon": "DefaultFolder.png"})
+        xbmcplugin.addDirectoryItem(HANDLE, GAIA_ROOT, item, True)
+        folder("GAIA SETTINGS / TRAKT / DISPLAY", "gaia_settings")
+    folder("INSTALLATION STATUS: " + state.upper(), "gaia_repair")
+    folder("REPAIR / ENABLE GAIA", "gaia_repair")
+    finish()
+
+
+def gaia_repair():
+    status = addon_status(EXEC, GAIA)
+    state = status["state"]
+    detail = "Gaia status: " + state + (" • v" + status["version"] if status["version"] else "")
+    if status.get("reason"):
+        detail += "\n" + status["reason"][:200]
+    if state == "disabled":
+        if D.yesno("Enable Gaia?", detail):
+            try:
+                set_enabled(EXEC, GAIA, True)
+            except Exception as exc:
+                D.ok("AIRx — Gaia", str(exc)[:200])
+        return
+    choices = ["Refresh repository catalogs", "Inspect Gaia repository", "Open Gaia settings (if installed)"]
+    action = D.select(detail, choices)
+    if action == 0:
+        xbmc.executebuiltin("UpdateAddonRepos")
+        notify("Repository refresh requested")
+    elif action == 1:
+        url = next(url for name, url in TEST_SOURCE_PRESETS if name == "Gaia")
+        if D.yesno("Inspect Gaia repository?", url + "\nInstall only trusted code and access authorized media."):
+            handle_source_url(url)
+    elif action == 2:
+        configure_addon(GAIA)
+
+
 def configure_addon(addon_id):
     try:
         if addon_id == ELEMENTUM_ID:
@@ -2244,14 +2291,14 @@ def browse_everything():
 
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Elementum Settings / Overlay", "Elementum Status / Repair"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu, elementum_repair]
+               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Elementum Settings / Overlay", "Elementum Status / Repair", "Gaia Settings", "Gaia Status / Repair"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu, elementum_repair, lambda: configure_addon(GAIA), gaia_repair]
     while not xbmc.Monitor().abortRequested():
         selected = D.select("AIRx — Manage Sources", choices)
         if selected < 0:
             return
         actions[selected]()
-        if selected not in (4, 5):
+        if selected not in (4, 5, 6, 7):
             return
 
 def quick_search():
@@ -2429,6 +2476,14 @@ def dispatch(action):
         media_folder(ARGS.get("name", ["Movies"])[0])
     elif action == "elementum_hub":
         elementum_hub()
+    elif action == "gaia_hub":
+        gaia_hub()
+    elif action == "gaia_settings":
+        configure_addon(GAIA)
+        gaia_hub()
+    elif action == "gaia_repair":
+        gaia_repair()
+        gaia_hub()
     elif action == "elementum_settings":
         elementum_settings_menu()
         elementum_hub()

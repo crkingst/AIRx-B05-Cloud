@@ -188,6 +188,7 @@ check('folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")' in main and 
 check('def elementum_repair()' in main and 'elementum_status(EXEC)' in main, "Direct installation diagnostics and explicit repair")
 check("guide_batch_loader()" in main and "alias_indexes=alias_indexes" in main, "Guide reuses requests and indexed name matching")
 check("self.timeline_cache" in grid_source and 'view.get("logo_path") != logo' in grid_source, "Guide scrolling reuses timeline and logo controls")
+check('folder("GAIA — FULL MENU / STATUS", "gaia_hub")' in main and 'addon_status(EXEC, GAIA)' in main, "Gaia native hub and independent status available")
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
 check('universal_search()' in main and 'unified_source.py' in prep, 'unified source entry is packaged and wired')

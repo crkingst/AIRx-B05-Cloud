@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts, elementum_series_folder, elementum_status)
+                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts, elementum_series_folder, elementum_status, addon_status, GAIA)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -96,6 +96,17 @@ class RuntimeTests(unittest.TestCase):
                          [("Elementum Movies", "plugin://plugin.video.elementum/movies/")])
         self.assertEqual(manual_provider_shortcuts(enabled, "TV Series"),
                          [("Elementum TV Series", "plugin://plugin.video.elementum/shows/")])
+
+    def test_gaia_exact_status_and_manual_only(self):
+        def execute(request):
+            q = json.loads(request)
+            self.assertEqual(q["method"], "Addons.GetAddonDetails")
+            self.assertEqual(q["params"]["addonid"], GAIA)
+            return json.dumps({"result":{"addon":{"addonid":GAIA,
+                "installed":True,"enabled":True,"broken":False}}})
+        self.assertEqual(addon_status(execute, GAIA)["state"], "enabled")
+        self.assertFalse(supports_background_index(GAIA))
+        self.assertEqual(index_provider(lambda _: self.fail("Gaia must not run unattended"), GAIA), [])
 
     def test_exact_elementum_status(self):
         def execute(request):

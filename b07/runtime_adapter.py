@@ -105,22 +105,25 @@ ELEMENTUM_ROOT = "plugin://" + ELEMENTUM + "/"
 ELEMENTUM_CATEGORIES = {"Movies": "movies/", "TV Series": "shows/"}
 ELEMENTUM_LIBRARY_PATHS = (("Movies", "movies/elementum_library"),
                            ("TV Series", "shows/elementum_library"))
-MANUAL_ONLY_PROVIDERS = frozenset()
+GAIA = "plugin.video.gaia"
+GAIA_ROOT = "plugin://" + GAIA + "/"
+# Gaia's setup and provider menus may require input; never traverse them unattended.
+MANUAL_ONLY_PROVIDERS = frozenset({GAIA})
 
 def supports_background_index(provider):
     return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
 
-def elementum_status(execute):
-    """Look up Elementum by exact ID, independent of filtered video listings."""
+def addon_status(execute, addon_id):
+    """Look up an add-on by exact ID, independent of filtered video listings."""
     try:
         result = rpc(execute, "Addons.GetAddonDetails", {
-            "addonid": ELEMENTUM,
+            "addonid": addon_id,
             "properties": ["name", "version", "installed", "enabled", "broken"]
         })
         addon = result.get("addon")
     except Exception:
         return {"state": "unknown", "version": ""}
-    if not isinstance(addon, dict) or addon.get("addonid") != ELEMENTUM:
+    if not isinstance(addon, dict) or addon.get("addonid") != addon_id:
         return {"state": "unknown", "version": ""}
     broken = addon.get("broken")
     if addon.get("installed") is False:
@@ -135,6 +138,10 @@ def elementum_status(execute):
         state = "unknown"
     return {"state": state, "version": str(addon.get("version") or ""),
             "reason": str(broken) if state == "broken" else ""}
+
+
+def elementum_status(execute):
+    return addon_status(execute, ELEMENTUM)
 
 
 def manual_provider_shortcuts(enabled, category=None):
