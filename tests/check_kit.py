@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.23' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.24' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.23' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.24' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -70,7 +70,7 @@ check('_LOCALS' in epg_source and '_SPORTS' in epg_source and 'return us_feeds[:
 check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/','https://tinyurl.com/diggz123','https://mhdzumair.github.io/MediaFusion','https://sam-max.github.io/repository.jacktook','https://unhingedthemes.github.io')),'five additional requested test repositories are preloaded')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
-check(len(buttons)==9 and len(ids)==9,'eight original TV tiles plus NordVPN, no duplicate IDs')
+check(len(buttons)==8 and len(ids)==8,'eight original TV navigation tiles, no duplicate IDs')
 check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
@@ -106,9 +106,8 @@ check({b.findtext('onclick') for b in buttons}=={
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=TV%20Series,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Sports,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=add_source_center,return)',
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)',
-    'StartAndroidActivity(com.nordvpn.android)'
-},'original eight actions and native NordVPN launcher')
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)'
+},'all eight tiles use real bundled AIRx actions')
 check('patch_every_launch_logo(src)' in prep and 'startXBMCWithLogo' in prep,'cached startup paths use launcher splash')
 check('D.multiselect(' in main and 'bulk_favorites_context' in main and 'addContextMenuItems' in main,'bulk favorites uses native multi-select and remote context actions')
 check('xbmc.Player().play(path)' in main,'existing playback handoff preserved')

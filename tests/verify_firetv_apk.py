@@ -58,7 +58,7 @@ with zipfile.ZipFile(apk) as archive:
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
     if manifest.attrib.get("name") != "AIRx Extreme Media Center":
         raise SystemExit("Wrong AIRx product name")
-    if manifest.attrib.get("version") != "0.9.0":
+    if manifest.attrib.get("version") != "0.9.1":
         raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
