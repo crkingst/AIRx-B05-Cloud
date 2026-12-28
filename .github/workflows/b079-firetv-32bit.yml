@@ -1,16 +1,16 @@
-name: AIRx Extreme Media Center B09.1 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
+name: AIRx Extreme Media Center B09.2 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b091-no-vpn]
+    branches: [b092-direct-install]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: airx-b091-no-vpn-armv7
+  group: airx-b092-direct-install-armv7
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b091-no-vpn' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b092-direct-install' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -28,14 +28,14 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B09.1 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B09.2 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B09.1 final seven-day guide package
+      - name: Upload Toshiba Fire TV B09.2 final seven-day guide package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-EXTREME-B09.1-FINAL-TOSHIBA-32V35U-16-SOURCES-ELEMENTUM-GAIA-NO-VPN-FireTV-ARMv7
+          name: AIRx-EXTREME-B09.2-FINAL-TOSHIBA-32V35U-16-SOURCES-DIRECT-INSTALL-NO-VPN-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -47,7 +47,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B09.1-FINAL-FireTV-Build-Log
+          name: AIRx-B09.2-FINAL-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

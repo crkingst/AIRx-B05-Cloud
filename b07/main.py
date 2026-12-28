@@ -159,6 +159,8 @@ def media_folder(name):
             folder(name.upper() + " FAVORITES", "media_folder", name=name, media_view="favorites")
             folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")
             folder("GAIA — FULL MENU / STATUS", "gaia_hub")
+            folder("INSTALL / ENABLE ELEMENTUM", "install_elementum")
+            folder("INSTALL / ENABLE GAIA", "install_gaia")
             try:
                 shortcuts = manual_provider_shortcuts(providers(EXEC), name)
             except Exception:
@@ -872,8 +874,10 @@ def validate_repository_zip(path):
         raise ValueError("Could not read a valid Kodi repository ZIP: " + str(exc)[:180])
     raise ValueError("ZIP does not contain a correctly structured Kodi repository or video add-on.")
 
-def install_prepared_repository(path, description):
+def install_prepared_repository(path, description, expected_repository=None):
     details = validate_repository_zip(path)
+    if expected_repository and (not details["repository"] or details["addon_id"] != expected_repository):
+        raise ValueError("Unexpected repository ID; installation cancelled.")
     expanded = int(details.get("expanded_bytes", 0) or 0)
     large_warning = ""
     if expanded >= LARGE_ARCHIVE_WARNING_BYTES:
@@ -889,6 +893,9 @@ def install_prepared_repository(path, description):
                    large_warning +
                    "\n\nThird-party add-ons may run code and install dependencies. Continue only if you trust the publisher and have permission to access its content."):
         return
+    if expected_repository:
+        safe_install_command(path)
+        return wait_named_addon_enabled(expected_repository, 60)
     before = available_ids() if details["repository"] else set()
     safe_install_command(path)
     complete_source_install(details, before)
@@ -940,7 +947,7 @@ def url_keyboard():
         value = "https://" + value.lstrip("/")
     handle_source_url(value)
 
-def download_and_install(value):
+def download_and_install(value, expected_repository=None):
     parsed = urlsplit(value)
     if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
         D.ok("AIRx", "Enter a valid HTTPS repository ZIP address.")
@@ -968,7 +975,7 @@ def download_and_install(value):
                     out.write(chunk)
         os.replace(dest + ".tmp", dest)
         validate_repository_zip(dest)
-        install_prepared_repository(dest, "Source URL: " + value + "\nAIRx verified a Kodi repository manifest.")
+        return install_prepared_repository(dest, "Source URL: " + value + "\nAIRx verified a Kodi repository manifest.", expected_repository=expected_repository)
     except Exception as exc:
         try:
             if os.path.exists(dest + ".tmp"):
@@ -1343,10 +1350,101 @@ def available_addons():
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
     complete_source_install({"addon_id": addon_id, "name": name, "repository": False}, set())
 
+def named_addon_enabled(addon_id):
+    # Native Kodi visibility bypasses the filtered video provider list.
+    return bool(xbmc.getCondVisibility("System.AddonIsEnabled(" + addon_id + ")") or
+                addon_status(EXEC, addon_id)["state"] == "enabled")
+
+
+def wait_named_addon_enabled(addon_id, seconds):
+    monitor = xbmc.Monitor()
+    progress = xbmcgui.DialogProgress()
+    progress.create("AIRx — Installing", "Waiting for " + addon_id)
+    try:
+        for tick in range(seconds):
+            if monitor.abortRequested() or progress.iscanceled():
+                return False
+            if named_addon_enabled(addon_id):
+                return True
+            progress.update(int(100*tick/max(1, seconds)), "Waiting for " + addon_id)
+            if monitor.waitForAbort(1):
+                return False
+        return named_addon_enabled(addon_id)
+    finally:
+        progress.close()
+
+
+def install_named_media_addon(addon_id):
+    # Only these explicitly supported publishers/IDs are accepted.
+    sources = {
+        ELEMENTUM_ID: ("Elementum", "repository.elementumorg",
+            "https://github.com/ElementumOrg/repository.elementumorg/releases/download/v0.0.9/repository.elementumorg-0.0.9.zip"),
+        GAIA: ("Gaia", "repository.gaia.core",
+            "https://raw.githubusercontent.com/gaiakodi/gaiamain/1fa81040fa7bcda8997842105e0ff734f5fe1a06/repository.gaia.core/repository.gaia.core-8.0.0.zip")
+    }
+    if addon_id not in sources:
+        return False
+    name, repo_id, repo_url = sources[addon_id]
+    if named_addon_enabled(addon_id):
+        D.ok("AIRx — " + name, name + " is already enabled. Open its full menu.")
+        return True
+    notice = ("Install or enable " + name + " using its publisher's repository? "
+              "Kodi will install required dependencies. Only install trusted code and use authorized media.")
+    if addon_id == ELEMENTUM_ID:
+        notice += "\nElementum uses peer-to-peer transfers; your IP may be visible to peers and your device may upload data."
+    if not D.yesno("Install " + name + "?", notice):
+        return False
+    try:
+        if addon_status(EXEC, addon_id)["state"] == "disabled" or (xbmc.getCondVisibility("System.HasAddon(" + addon_id + ")") and addon_status(EXEC, addon_id)["state"] != "broken"):
+            set_enabled(EXEC, addon_id, True)
+            if wait_named_addon_enabled(addon_id, 15):
+                if addon_id == ELEMENTUM_ID:
+                    apply_default_once(xbmcaddon.Addon, PROFILE)
+                return True
+        if not named_addon_enabled(repo_id):
+            if addon_status(EXEC, repo_id)["state"] == "disabled" or xbmc.getCondVisibility("System.HasAddon(" + repo_id + ")"):
+                set_enabled(EXEC, repo_id, True)
+            else:
+                if not download_and_install(repo_url, expected_repository=repo_id):
+                    D.ok("AIRx — " + name, "Repository installation was not confirmed. Retry after checking Kodi's installation notification.")
+                    return False
+        if not wait_named_addon_enabled(repo_id, 30):
+            D.ok("AIRx — " + name, "Repository is not enabled.")
+            return False
+        xbmc.executebuiltin("UpdateAddonRepos")
+        monitor = xbmc.Monitor()
+        progress = xbmcgui.DialogProgress()
+        progress.create("AIRx — Repository", "Discovering " + name + " in Kodi's repository catalog")
+        try:
+            for tick in range(60):
+                if progress.iscanceled() or monitor.abortRequested():
+                    return False
+                if addon_id in available_ids() or named_addon_enabled(addon_id):
+                    break
+                progress.update(int(tick*100/60), "Refreshing " + name + " repository")
+                if monitor.waitForAbort(1):
+                    return False
+        finally:
+            progress.close()
+        if not named_addon_enabled(addon_id):
+            # Only install the selected add-on, never unrelated newly indexed packages.
+            xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
+            if not wait_named_addon_enabled(addon_id, 120):
+                D.ok("AIRx — " + name, "Installation not confirmed. Kodi may still be installing dependencies, or the repository may be unavailable. Reopen this menu to check or retry.")
+                return False
+        if addon_id == ELEMENTUM_ID:
+            apply_default_once(xbmcaddon.Addon, PROFILE)
+        D.ok("AIRx — " + name, "Installed and enabled. Open the full menu to complete any first-time setup.")
+        return True
+    except Exception as exc:
+        D.ok("AIRx — " + name, "Installation failed: " + str(exc)[:220])
+        return False
+
+
 def elementum_hub():
     status = elementum_status(EXEC)
     state = status["state"]
-    can_open = state == "enabled"
+    can_open = named_addon_enabled(ELEMENTUM_ID)
     if state == "unknown":
         # A filtered or unsupported JSON-RPC response is not proof of absence.
         try:
@@ -1362,6 +1460,7 @@ def elementum_hub():
             xbmcplugin.addDirectoryItem(HANDLE, path, item, True)
         folder("ELEMENTUM SETTINGS / TRAKT / OVERLAY", "elementum_settings")
     folder("INSTALLATION STATUS: " + state.upper(), "elementum_repair")
+    folder("INSTALL / ENABLE ELEMENTUM", "install_elementum")
     folder("REPAIR / ENABLE ELEMENTUM", "elementum_repair")
     finish()
 
@@ -1411,7 +1510,7 @@ def elementum_repair():
 def gaia_hub():
     status = addon_status(EXEC, GAIA)
     state = status["state"]
-    can_open = state == "enabled"
+    can_open = named_addon_enabled(GAIA)
     if state == "unknown":
         try:
             can_open = xbmcaddon.Addon(GAIA).getAddonInfo("id") == GAIA
@@ -1423,6 +1522,7 @@ def gaia_hub():
         xbmcplugin.addDirectoryItem(HANDLE, GAIA_ROOT, item, True)
     folder("GAIA SETTINGS / TRAKT / DISPLAY", "gaia_settings")
     folder("INSTALLATION STATUS: " + state.upper(), "gaia_repair")
+    folder("INSTALL / ENABLE GAIA", "install_gaia")
     folder("REPAIR / ENABLE GAIA", "gaia_repair")
     finish()
 
@@ -2516,6 +2616,12 @@ def dispatch(action):
         movies_tv_menu()
     elif action == "media_folder":
         media_folder(ARGS.get("name", ["Movies"])[0])
+    elif action == "install_elementum":
+        install_named_media_addon(ELEMENTUM_ID)
+        elementum_hub()
+    elif action == "install_gaia":
+        install_named_media_addon(GAIA)
+        gaia_hub()
     elif action == "elementum_hub":
         elementum_hub()
     elif action == "gaia_hub":

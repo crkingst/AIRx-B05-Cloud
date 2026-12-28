@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.24' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.25' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.24' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.25' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -231,3 +231,8 @@ check("'MOVIES  |  SERIES  |  LIVE TV  |  SPORTS  |  MUSIC'" not in prep and "'M
 check('g.get("category") != "Music & Concerts"' in main, 'Music category hidden from AIRx catalogue without deleting saved data')
 check('def refresh_rows(self)' in grid_source and 'self.removeControls' not in grid_source,'TV guide scroll updates persistent controls without removing the full screen')
 check('self.refresh_rows()' in grid_source and 'setColorDiffuse' in grid_source,'TV guide selection highlight updates in place while scrolling')
+
+check('folder("INSTALL / ENABLE ELEMENTUM", "install_elementum")' in main and 'folder("INSTALL / ENABLE GAIA", "install_gaia")' in main, 'Both installation actions available directly inside Movies and Series')
+check('download_and_install(repo_url, expected_repository=repo_id)' in main and 'return wait_named_addon_enabled(expected_repository, 60)' in main, 'Selected repository ZIP uses the existing validated native installer and checks exact repository ID')
+check('def install_named_media_addon(addon_id):' in main and 'InstallAddon(" + addon_id + ")' in main, 'Targeted native add-on install after repository refresh')
+check('com.nordvpn.android' not in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'), 'VPN launcher remains removed')
