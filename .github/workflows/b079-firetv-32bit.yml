@@ -1,5 +1,15 @@
 name: AIRx Extreme Media Center B08.7 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
 on:
+  push:
+    branches: [b087-addon-shortcuts]
+    paths:
+      - '.github/workflows/b079-firetv-32bit.yml'
+      - 'build_firetv_b07.sh'
+      - 'b07/**'
+      - 'overlay/**'
+      - 'branding/**'
+      - 'tests/**'
+      - 'prepare_source.py'
   workflow_dispatch:
 permissions:
   contents: read
