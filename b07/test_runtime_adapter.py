@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts)
+                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts, elementum_series_folder)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -90,11 +90,39 @@ class RuntimeTests(unittest.TestCase):
             "plugin.video.demo": "Demo", "plugin.video.elementum": "Elementum"
         }), [("Elementum", "plugin://plugin.video.elementum/")])
 
-    def test_interactive_provider_is_never_executed(self):
-        def unexpected(request):
-            self.fail("Manual-only provider must not execute any directory RPC")
-        self.assertFalse(supports_background_index("plugin.video.elementum"))
-        self.assertEqual(index_provider(unexpected, "plugin.video.elementum"), [])
+    def test_direct_category_shortcuts(self):
+        enabled = {"plugin.video.elementum": "Elementum"}
+        self.assertEqual(manual_provider_shortcuts(enabled, "Movies"),
+                         [("Elementum Movies", "plugin://plugin.video.elementum/movies/")])
+        self.assertEqual(manual_provider_shortcuts(enabled, "TV Series"),
+                         [("Elementum TV Series", "plugin://plugin.video.elementum/shows/")])
+
+    def test_elementum_only_reads_saved_library(self):
+        provider = "plugin.video.elementum"
+        seen = []
+        def execute(request):
+            q = json.loads(request)
+            self.assertEqual(q["method"], "Files.GetDirectory")
+            path = q["params"]["directory"]
+            seen.append(path)
+            if path == "plugin://" + provider + "/movies/elementum_library":
+                rows = [row(provider, "file", "movie/1/play", "Authorized film"),
+                        row(provider, "directory", "playtorrent", "Insert file or URL"),
+                        row(provider, "file", "library/movie/remove/1", "Remove")]
+            elif path == "plugin://" + provider + "/shows/elementum_library":
+                rows = [row(provider, "directory", "show/2/seasons", "Authorized series"),
+                        row(provider, "directory", "shows/search", "Search")]
+            else:
+                self.fail("Unexpected route " + path)
+            return json.dumps({"result": {"files": rows}})
+        result = index_provider(execute, provider)
+        self.assertEqual(len(seen), 2)
+        self.assertEqual([r["title"] for r in result], ["Authorized film", "Authorized series"])
+        self.assertEqual([r["type"] for r in result], ["movie", "tvshow"])
+        self.assertTrue(result[1]["browse_only"])
+        self.assertTrue(elementum_series_folder(result[1]["file"]))
+        self.assertFalse(elementum_series_folder("plugin://plugin.video.elementum/playtorrent"))
+        self.assertIsNone(index_provider(execute, provider, lambda: True))
 
     def test_skip_interactive_directory_and_command_file(self):
         provider = "plugin.video.demo"

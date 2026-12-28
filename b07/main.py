@@ -21,7 +21,8 @@ import xbmcvfs
 from smartlibrary import merge, search, group_id, source_allowed
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
-                             index_provider, supports_background_index, manual_provider_shortcuts)
+                             index_provider, supports_background_index, manual_provider_shortcuts,
+                             elementum_series_folder)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -155,11 +156,11 @@ def media_folder(name):
                    "media_folder", name=name, media_view="all")
             folder(name.upper() + " FAVORITES", "media_folder", name=name, media_view="favorites")
             try:
-                shortcuts = manual_provider_shortcuts(providers(EXEC))
+                shortcuts = manual_provider_shortcuts(providers(EXEC), name)
             except Exception:
                 shortcuts = []
             for label, target in shortcuts:
-                item = xbmcgui.ListItem(label="OPEN " + str(label).upper())
+                item = xbmcgui.ListItem(label=str(label).upper())
                 item.setArt({"icon": "DefaultFolder.png"})
                 # Kodi opens this native add-on folder only after the user selects it.
                 xbmcplugin.addDirectoryItem(HANDLE, target, item, True)
@@ -1654,6 +1655,9 @@ def play_options(key):
     path = source.get("file", "")
     if not source_allowed(source.get("provider", ""), path, "file"):
         D.ok("AIRx", "This item does not have a supported playback address.")
+        return
+    if source.get("browse_only") and elementum_series_folder(path):
+        xbmc.executebuiltin("ActivateWindow(videos," + path + ",return)")
         return
     xbmc.Player().play(path)
 

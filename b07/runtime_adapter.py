@@ -99,17 +99,56 @@ def listing(execute, provider, path):
             valid.append(row)
     return valid
 
-# Known interactive providers remain available through the native add-on browser.
-MANUAL_ONLY_PROVIDERS = frozenset({"plugin.video.elementum"})
+# Elementum uses a dedicated, nonrecursive adapter for its user-managed library.
+ELEMENTUM = "plugin.video.elementum"
+ELEMENTUM_ROOT = "plugin://" + ELEMENTUM + "/"
+ELEMENTUM_CATEGORIES = {"Movies": "movies/", "TV Series": "shows/"}
+ELEMENTUM_LIBRARY_PATHS = (("Movies", "movies/elementum_library"),
+                           ("TV Series", "shows/elementum_library"))
+MANUAL_ONLY_PROVIDERS = frozenset()
 
 def supports_background_index(provider):
     return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
 
-def manual_provider_shortcuts(enabled):
-    """Return only enabled manual-browse add-ons, without invoking their code."""
-    return [(name, "plugin://" + ident + "/")
-            for ident, name in enabled.items()
-            if ident.casefold() in MANUAL_ONLY_PROVIDERS]
+def manual_provider_shortcuts(enabled, category=None):
+    """Build category links without invoking add-on code."""
+    if ELEMENTUM not in enabled:
+        return []
+    if category in ELEMENTUM_CATEGORIES:
+        return [("Elementum " + category, ELEMENTUM_ROOT + ELEMENTUM_CATEGORIES[category])]
+    return [("Elementum", ELEMENTUM_ROOT)]
+
+def elementum_series_folder(path):
+    return isinstance(path, str) and bool(re.fullmatch(
+        r"plugin://plugin\.video\.elementum/show/[0-9]+/seasons/?", path))
+
+def index_elementum_library(execute, cancelled):
+    """Read only the user's saved library; never traverse arbitrary routes."""
+    indexed = []
+    for category, endpoint in ELEMENTUM_LIBRARY_PATHS:
+        if cancelled():
+            return None
+        for row in listing(execute, ELEMENTUM, ELEMENTUM_ROOT + endpoint):
+            if cancelled():
+                return None
+            path = row.get("file", "")
+            title = str(row.get("title") or row.get("label") or "").strip()
+            if not title or not source_allowed(ELEMENTUM, path, "directory"):
+                continue
+            route = urlsplit(path)
+            if category == "Movies":
+                if row.get("filetype") != "file" or not re.fullmatch(
+                    r"/movie/[0-9]+/(?:play|links)(?:/[^/?]*)?/?", route.path):
+                    continue
+                kind, browse = "movie", False
+            else:
+                if row.get("filetype") != "directory" or not elementum_series_folder(path):
+                    continue
+                kind, browse = "tvshow", True
+            indexed.append(dict(row, provider=ELEMENTUM, section=category,
+                                type=kind, title=title, filetype="file",
+                                browse_only=browse))
+    return indexed
 
 def interactive_directory(row):
     """Avoid obvious interactive command menus during unattended traversal."""
@@ -124,6 +163,8 @@ def interactive_directory(row):
 
 def index_provider(execute, provider, cancelled=lambda: False):
     """Bounded recursive scan. Keeps direct HTTP(S) stream targets and plugin routes."""
+    if provider == ELEMENTUM:
+        return index_elementum_library(execute, cancelled)
     if not supports_background_index(provider):
         return []
     root = "plugin://" + provider + "/"

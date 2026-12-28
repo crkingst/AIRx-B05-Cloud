@@ -179,7 +179,7 @@ check("def inspect_members" in zip_safety and "def require_space" in zip_safety 
       "ZIP_STORAGE_RESERVE" in zip_safety and "MAX_ZIP_ENTRIES" in zip_safety,
       "ZIP preflight retains traversal, symlink, entry-count and actual-storage safeguards")
 
-check("manual_provider_shortcuts(providers(EXEC))" in main and 'media_view="favorites"' in main and 'media_view="all"' in main, "Movies and TV Series have manual add-on shortcuts and organized favorites")
+check("manual_provider_shortcuts(providers(EXEC), name)" in main and 'media_view="favorites"' in main and 'media_view="all"' in main, "Movies and TV Series have manual add-on shortcuts and organized favorites")
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
 check('universal_search()' in main and 'unified_source.py' in prep, 'unified source entry is packaged and wired')
