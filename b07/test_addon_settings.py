@@ -49,6 +49,26 @@ class SettingsTests(unittest.TestCase):
             addon = FakeAddon("false")
             self.assertTrue(apply_default_once(lambda _: addon, profile))
             self.assertEqual(addon.writes, [])
+    def test_new_engines_have_independent_overlay_defaults(self):
+        class EngineAddon(FakeAddon):
+            def getSetting(self, key):
+                assert key == "overlay"
+                return self.value
+            def setSetting(self, key, value):
+                assert key == "overlay"
+                self.value = value
+                self.writes.append(value)
+        with tempfile.TemporaryDirectory() as profile:
+            addons = {ident: EngineAddon() for ident in ("plugin.video.torrest","plugin.video.jacktorr")}
+            for ident, addon in addons.items():
+                self.assertTrue(apply_default_once(addons.__getitem__, profile, ident))
+                self.assertFalse(overlay_enabled(addon, ident))
+                self.assertEqual(addon.writes, ["false"])
+            set_overlay(addons["plugin.video.torrest"], True, "plugin.video.torrest")
+            self.assertTrue(apply_default_once(addons.__getitem__, profile, "plugin.video.torrest"))
+            self.assertTrue(overlay_enabled(addons["plugin.video.torrest"], "plugin.video.torrest"))
+            self.assertFalse(overlay_enabled(addons["plugin.video.jacktorr"], "plugin.video.jacktorr"))
+
     def test_manual_choice_before_migration(self):
         with tempfile.TemporaryDirectory() as profile:
             addon = FakeAddon()

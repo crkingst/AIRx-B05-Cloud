@@ -1,7 +1,7 @@
-name: AIRx Extreme Media Center B08.8 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
+name: AIRx Extreme Media Center B08.9 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
 on:
   push:
-    branches: [b088-final-settings]
+    branches: [b089-final-guide]
     paths:
       - '.github/workflows/b079-firetv-32bit.yml'
       - 'build_firetv_b07.sh'
@@ -14,11 +14,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b088-final-settings-armv7
+  group: airx-b089-final-guide-armv7
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b088-final-settings' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b089-final-guide' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -36,14 +36,14 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native 32-bit ARMv7 AIRx B08.8 Fire TV APK
+      - name: Build native 32-bit ARMv7 AIRx B08.9 Fire TV APK
         shell: bash
         run: bash build_firetv_b07.sh
-      - name: Upload Toshiba Fire TV B08.8 final Smart Guide and Cable package
+      - name: Upload Toshiba Fire TV B08.9 final seven-day guide package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-EXTREME-B08.8-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-FireTV-ARMv7
+          name: AIRx-EXTREME-B08.9-FINAL-TOSHIBA-32V35U-16-SOURCES-3-ENGINE-CONTROLS-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -55,7 +55,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B08.8-FINAL-FireTV-Build-Log
+          name: AIRx-B08.9-FINAL-FireTV-Build-Log
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

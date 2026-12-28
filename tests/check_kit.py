@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.21' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.22' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.21' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.22' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -180,8 +180,10 @@ check("def inspect_members" in zip_safety and "def require_space" in zip_safety 
       "ZIP preflight retains traversal, symlink, entry-count and actual-storage safeguards")
 
 check("manual_provider_shortcuts(providers(EXEC), name)" in main and 'media_view="favorites"' in main and 'media_view="all"' in main, "Movies and TV Series have manual add-on shortcuts and organized favorites")
-check("xbmcaddon.Addon(addon_id).openSettings()" in main and "elementum_settings_menu" in main, "Direct add-on configuration and overlay controls")
-check("apply_default_once(xbmcaddon.Addon, profile)" in service and "addon_settings.py" in prep, "Elementum overlay default migration bundled and called")
+check("xbmcaddon.Addon(addon_id).openSettings()" in main and "engine_settings_menu" in main, "Direct add-on configuration and overlay controls")
+check("apply_default_once(xbmcaddon.Addon, profile, addon_id)" in service and "addon_settings.py" in prep, "Elementum overlay default migration bundled and called")
+check("Force Refresh All Guide Metadata" in main and "refresh_due_guides()" in main, "Guide metadata refresh is accessible")
+check("plugin.video.torrest" in main and "plugin.video.jacktorr" in main, "Additional personal media engine settings and install options")
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
 check('universal_search()' in main and 'unified_source.py' in prep, 'unified source entry is packaged and wired')

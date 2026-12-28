@@ -5,6 +5,7 @@ from datetime import datetime
 STEP = 1800
 SLOTS = 4
 ROWS = 6
+GUIDE_DAYS = 7
 
 
 def timeline_cells(programmes, start, end):
@@ -127,7 +128,7 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
             for slot, time_label in enumerate(self.time_labels):
                 time_label.setLabel(
                     datetime.fromtimestamp(self.start + slot * STEP)
-                    .strftime("%I:%M %p").lstrip("0"))
+                    .strftime("%a %I:%M %p").lstrip("0"))
 
             for slot, view in enumerate(self.row_views):
                 index = self.page + slot
@@ -224,7 +225,7 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                     self.start = max(self.initial, self.start - STEP * SLOTS)
                     self.slot = SLOTS - 1 if self.start > self.initial else 0
                 elif self.slot >= SLOTS:
-                    self.start = min(self.initial + 24 * 3600, self.start + STEP * SLOTS)
+                    self.start = min(self.initial + GUIDE_DAYS * 24 * 3600 - STEP * SLOTS, self.start + STEP * SLOTS)
                     self.slot = 0
             else:
                 return

@@ -105,18 +105,25 @@ ELEMENTUM_ROOT = "plugin://" + ELEMENTUM + "/"
 ELEMENTUM_CATEGORIES = {"Movies": "movies/", "TV Series": "shows/"}
 ELEMENTUM_LIBRARY_PATHS = (("Movies", "movies/elementum_library"),
                            ("TV Series", "shows/elementum_library"))
-MANUAL_ONLY_PROVIDERS = frozenset()
+ENGINE_SHORTCUTS = {"plugin.video.torrest": "Torrest", "plugin.video.jacktorr": "JackTorr"}
+MANUAL_ONLY_PROVIDERS = frozenset(ENGINE_SHORTCUTS)
 
 def supports_background_index(provider):
     return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
 
 def manual_provider_shortcuts(enabled, category=None):
     """Build category links without invoking add-on code."""
-    if ELEMENTUM not in enabled:
-        return []
-    if category in ELEMENTUM_CATEGORIES:
-        return [("Elementum " + category, ELEMENTUM_ROOT + ELEMENTUM_CATEGORIES[category])]
-    return [("Elementum", ELEMENTUM_ROOT)]
+    links = []
+    if ELEMENTUM in enabled:
+        if category in ELEMENTUM_CATEGORIES:
+            links.append(("Elementum " + category, ELEMENTUM_ROOT + ELEMENTUM_CATEGORIES[category]))
+        else:
+            links.append(("Elementum", ELEMENTUM_ROOT))
+    for ident, name in ENGINE_SHORTCUTS.items():
+        if ident in enabled:
+            links.append((name + " — saved media", "plugin://" + ident + "/torrents"))
+    return links
+
 
 def elementum_series_folder(path):
     return isinstance(path, str) and bool(re.fullmatch(
