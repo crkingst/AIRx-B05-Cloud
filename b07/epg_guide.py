@@ -13,6 +13,7 @@ MAX_PROGRAMMES = 100000
 MAX_PROGRAMMES_PER_CHANNEL = 1000
 PAST_SECONDS = 3 * 60 * 60
 FUTURE_SECONDS = 7 * 24 * 60 * 60
+MAX_GUIDE_AGE = 48 * 60 * 60
 
 
 def normalized(value):
@@ -171,7 +172,7 @@ def combined_channel_programmes(guides, sources, title, now=None):
     """Merge exact IDs first; allow unambiguous names without stripping regions."""
     now = time.time() if now is None else now
     active = {key: guide for key, guide in guides.items()
-              if isinstance(guide, dict) and 0 <= now-guide.get("loaded_at",0) <= FUTURE_SECONDS}
+              if isinstance(guide, dict) and 0 <= now-guide.get("loaded_at",0) <= MAX_GUIDE_AGE}
     ids = {normalized(source.get("tvg_id")) for source in sources}
     ids.discard("")
     names = {normalized(title)} | {normalized(source.get("tvg_name")) for source in sources}
@@ -221,6 +222,8 @@ def merge_schedule(lists):
     seen = set()
     for rows in lists:
         for p in rows:
+            if not isinstance(p, dict) or not isinstance(p.get("start"), (int, float)) or not isinstance(p.get("stop"), (int, float)) or p["start"] >= p["stop"] or not normalized(p.get("title")):
+                continue
             key = (p.get("start"), p.get("stop"), normalized(p.get("title")))
             if key in seen:
                 continue

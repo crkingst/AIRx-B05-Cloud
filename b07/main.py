@@ -638,7 +638,7 @@ def _refresh_source_guide(data, source):
         return False
     try:
         old = guides.get(source["id"])
-        if errors and old and time.time()-old.get("loaded_at",0) < 7*24*3600:
+        if errors and old and time.time()-old.get("loaded_at",0) < 48*3600:
             successes.append(old)
         guides[source["id"]] = combine_epgs(successes)
         write_guide_cache(guides)

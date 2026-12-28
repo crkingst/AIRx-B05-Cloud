@@ -12,5 +12,12 @@ class CombinedGuideTests(unittest.TestCase):
     def test_stale_no_guess(self):
         guides={"a":{"loaded_at":1,"programmes":{"station.us":[{"title":"Old"}]}}}
         self.assertEqual(combined_channel_programmes(guides,[{"provider":"a","tvg_id":"station.us"}],"Station",now=200000),[])
+    def test_fresh_guide_keeps_seven_day_future_listing(self):
+        rows = [{"start": 6*86400, "stop": 6*86400+3600, "title": "Future Show"}]
+        guides = {"a":{"loaded_at":100,"programmes":{"station.us":rows}}}
+        self.assertEqual(combined_channel_programmes(guides,[{"provider":"a","tvg_id":"station.us"}],"Station",now=101),rows)
+    def test_malformed_fresh_rows_are_skipped(self):
+        guides = {"a":{"loaded_at":100,"programmes":{"station.us":[{"title":"Malformed"}]}}}
+        self.assertEqual(combined_channel_programmes(guides,[{"provider":"a","tvg_id":"station.us"}],"Station",now=101),[])
 if __name__=="__main__":
     unittest.main()
