@@ -1415,7 +1415,7 @@ def gaia_hub():
         item = xbmcgui.ListItem(label="OPEN FULL GAIA — MOVIES / SHOWS")
         item.setArt({"icon": "DefaultFolder.png"})
         xbmcplugin.addDirectoryItem(HANDLE, GAIA_ROOT, item, True)
-        folder("GAIA SETTINGS / TRAKT / DISPLAY", "gaia_settings")
+    folder("GAIA SETTINGS / TRAKT / DISPLAY", "gaia_settings")
     folder("INSTALLATION STATUS: " + state.upper(), "gaia_repair")
     folder("REPAIR / ENABLE GAIA", "gaia_repair")
     finish()
@@ -1434,7 +1434,7 @@ def gaia_repair():
             except Exception as exc:
                 D.ok("AIRx — Gaia", str(exc)[:200])
         return
-    choices = ["Refresh repository catalogs", "Inspect Gaia repository", "Open Gaia settings (if installed)"]
+    choices = ["Refresh repository catalogs", "Inspect Gaia repository", "Open Gaia settings (if installed)", "Install Gaia from enabled repositories"]
     action = D.select(detail, choices)
     if action == 0:
         xbmc.executebuiltin("UpdateAddonRepos")
@@ -1445,6 +1445,13 @@ def gaia_repair():
             handle_source_url(url)
     elif action == 2:
         configure_addon(GAIA)
+    elif action == 3 and D.yesno("Install / repair Gaia?", "Request installation from a trusted enabled repository. Gaia may require its own first-time setup and dependencies. Existing settings are not intentionally removed."):
+        xbmc.executebuiltin("InstallAddon(" + GAIA + ")")
+        monitor = xbmc.Monitor()
+        for _ in range(30):
+            if monitor.waitForAbort(1) or addon_status(EXEC, GAIA)["state"] == "enabled":
+                break
+        D.ok("AIRx — Gaia", "Current status: " + addon_status(EXEC, GAIA)["state"])
 
 
 def configure_addon(addon_id):
