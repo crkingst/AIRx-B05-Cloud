@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID, supports_background_index)
+                             listing, index_provider, ADDON_ID, supports_background_index, manual_provider_shortcuts)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -83,6 +83,12 @@ class RuntimeTests(unittest.TestCase):
     def test_reject_cross_provider_directory(self):
         with self.assertRaises(ValueError):
             listing(self.fake, "plugin.video.demo", "plugin://plugin.video.other/")
+
+    def test_manual_shortcut_only_for_enabled_provider(self):
+        self.assertEqual(manual_provider_shortcuts({"plugin.video.demo": "Demo"}), [])
+        self.assertEqual(manual_provider_shortcuts({
+            "plugin.video.demo": "Demo", "plugin.video.elementum": "Elementum"
+        }), [("Elementum", "plugin://plugin.video.elementum/")])
 
     def test_interactive_provider_is_never_executed(self):
         def unexpected(request):

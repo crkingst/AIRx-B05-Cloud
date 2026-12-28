@@ -105,6 +105,12 @@ MANUAL_ONLY_PROVIDERS = frozenset({"plugin.video.elementum"})
 def supports_background_index(provider):
     return str(provider).casefold() not in MANUAL_ONLY_PROVIDERS
 
+def manual_provider_shortcuts(enabled):
+    """Return only enabled manual-browse add-ons, without invoking their code."""
+    return [(name, "plugin://" + ident + "/")
+            for ident, name in enabled.items()
+            if ident.casefold() in MANUAL_ONLY_PROVIDERS]
+
 def interactive_directory(row):
     """Avoid obvious interactive command menus during unattended traversal."""
     label = str(row.get("label") or row.get("title") or "")

@@ -21,7 +21,7 @@ import xbmcvfs
 from smartlibrary import merge, search, group_id, source_allowed
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
-                             index_provider, supports_background_index)
+                             index_provider, supports_background_index, manual_provider_shortcuts)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -142,6 +142,29 @@ def sports_group(item):
 
 def media_folder(name):
     items = catalog()
+    if name in ("Movies", "TV Series"):
+        view = ARGS.get("media_view", [""])[0]
+        matching = [item for item in items if media_bucket(item) == name]
+        if view == "all":
+            show(matching)
+        elif view == "favorites":
+            favorites = set(read_cache().get("_favorites", []))
+            show([item for item in matching if group_id(item) in favorites])
+        else:
+            folder("ALL INDEXED " + name.upper() + " (" + str(len(matching)) + ")",
+                   "media_folder", name=name, media_view="all")
+            folder(name.upper() + " FAVORITES", "media_folder", name=name, media_view="favorites")
+            try:
+                shortcuts = manual_provider_shortcuts(providers(EXEC))
+            except Exception:
+                shortcuts = []
+            for label, target in shortcuts:
+                item = xbmcgui.ListItem(label="OPEN " + str(label).upper())
+                item.setArt({"icon": "DefaultFolder.png"})
+                # Kodi opens this native add-on folder only after the user selects it.
+                xbmcplugin.addDirectoryItem(HANDLE, target, item, True)
+            finish()
+        return
     if name == "Sports":
         sports = [item for item in items if is_us_sports(item)]
         selected = ARGS.get("sport_group", [""])[0]
