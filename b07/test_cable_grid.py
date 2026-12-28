@@ -21,6 +21,7 @@ class CableGridTests(unittest.TestCase):
 
     def test_scrolling_reuses_existing_guide_controls(self):
         instances = []
+        schedule_calls = []
 
         class FakeControl:
             def __init__(self, *args, **kwargs):
@@ -95,11 +96,15 @@ class CableGridTests(unittest.TestCase):
             "epg_guide": fake_epg
         }
         with patch.dict(sys.modules, modules):
-            show_grid(items, "Test", metadata, lambda item: [], {}, set(), "white")
+            def schedules(item):
+                schedule_calls.append(item["key"])
+                return []
+            show_grid(items, "Test", metadata, schedules, {}, set(), "white")
 
         dialog = instances[-1]
         self.assertEqual(dialog.add_controls_calls, 1)
         self.assertEqual(dialog.row, 7)
         self.assertEqual(dialog.page, 6)
+        self.assertEqual(len(schedule_calls), 12)
         self.assertEqual(dialog.add_control_calls_after_scroll, dialog.add_control_calls)
         self.assertGreater(len(dialog.added_controls), 0)

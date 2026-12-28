@@ -1,4 +1,6 @@
 """Small, bounded XMLTV reader for AIRx's source-aware Live TV guide."""
+from bisect import bisect_left
+from functools import lru_cache
 import gzip
 import io
 import re
@@ -168,7 +170,18 @@ def channel_alias(value):
     return re.sub(r"\b(?:fhd|uhd|hd|sd|4k|1080p|720p)\b$", "", key).strip()
 
 
-def combined_channel_programmes(guides, sources, title, now=None):
+def guide_batch_loader():
+    """Share repeated XMLTV requests within one refresh, with a small memory bound."""
+    @lru_cache(maxsize=2)
+    def fetch(url):
+        try:
+            return load_xmltv(url), ""
+        except Exception as exc:
+            return None, str(exc)[:100] or "Guide unavailable"
+    return fetch
+
+
+def combined_channel_programmes(guides, sources, title, now=None, alias_indexes=None):
     """Merge exact IDs first; allow unambiguous names without stripping regions."""
     now = time.time() if now is None else now
     active = {key: guide for key, guide in guides.items()
@@ -203,35 +216,47 @@ def combined_channel_programmes(guides, sources, title, now=None):
     if matches:
         return []
     aliases = {channel_alias(name) for name in names} - {""}
-    for guide in active.values():
-        for name, ident in guide.get("name_index", {}).items():
-            if channel_alias(name) not in aliases:
-                continue
-            # An explicitly ambiguous name must not become an alias match.
-            if not ident:
-                return []
-            rows = guide.get("programmes",{}).get(ident)
-            if rows:
-                matches.setdefault(ident,[]).append(rows)
+    for key, guide in active.items():
+        index = alias_indexes.get(key) if alias_indexes is not None else None
+        if index is None:
+            index = {}
+            for name, ident in guide.get("name_index", {}).items():
+                alias = channel_alias(name)
+                if alias:
+                    index.setdefault(alias, set()).add(ident)
+            if alias_indexes is not None:
+                alias_indexes[key] = index
+        for alias in aliases:
+            for ident in index.get(alias, ()):
+                if not ident:
+                    return []
+                rows = guide.get("programmes", {}).get(ident)
+                if rows:
+                    matches.setdefault(ident, []).append(rows)
     return merge_schedule(next(iter(matches.values()))) if len(matches) == 1 else []
 
 
 def merge_schedule(lists):
-    """Fill missing time intervals without duplicating or overriding priority listings."""
+    """Fill gaps in source priority order using adjacent non-overlapping intervals."""
+    starts = []
     result = []
-    seen = set()
+    used_lists = set()
     for rows in lists:
+        if id(rows) in used_lists:
+            continue
+        used_lists.add(id(rows))
         for p in rows:
-            if not isinstance(p, dict) or not isinstance(p.get("start"), (int, float)) or not isinstance(p.get("stop"), (int, float)) or p["start"] >= p["stop"] or not normalized(p.get("title")):
+            if not isinstance(p, dict) or not isinstance(p.get("start"), (int, float)) or not isinstance(p.get("stop"), (int, float)) or not p["start"] < p["stop"] or not normalized(p.get("title")):
                 continue
-            key = (p.get("start"), p.get("stop"), normalized(p.get("title")))
-            if key in seen:
+            start, stop = p["start"], p["stop"]
+            index = bisect_left(starts, start)
+            if index and result[index-1]["stop"] > start:
                 continue
-            if any(p["start"] < other["stop"] and p["stop"] > other["start"] for other in result):
+            if index < len(result) and result[index]["start"] < stop:
                 continue
-            result.append(p)
-            seen.add(key)
-    return sorted(result, key=lambda p:p["start"])
+            starts.insert(index, start)
+            result.insert(index, p)
+    return result
 
 def combine_epgs(guides):
     channels, names, schedules = {}, {}, {}

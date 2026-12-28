@@ -46,6 +46,8 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
             self.row_views = []
             self.time_labels = []
             self.page = 0
+            self.timeline_key = None
+            self.timeline_cache = {}
             self.scale_x = self.getWidth() / 1280.0
             self.scale_y = self.getHeight() / 720.0
             self.render()
@@ -124,6 +126,10 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
             self.page = (self.row // ROWS) * ROWS
             at = self.start + self.slot * STEP
             end = self.start + SLOTS * STEP
+            window = (self.page, self.start)
+            if window != self.timeline_key:
+                self.timeline_key = window
+                self.timeline_cache.clear()
 
             for slot, time_label in enumerate(self.time_labels):
                 time_label.setLabel(
@@ -154,7 +160,10 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                 view["background"].setColorDiffuse(
                     "FF1B4564" if active else "FF102A40")
                 view["number"].setLabel("%03d" % (index + 1))
-                view["logo"].setImage(meta.get("logo") or white)
+                logo = meta.get("logo") or white
+                if view.get("logo_path") != logo:
+                    view["logo"].setImage(logo)
+                    view["logo_path"] = logo
                 name = ("★ " if key in favorites else "") + meta["name"]
                 view["name"].setLabel(name)
 
@@ -168,7 +177,9 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                 }[state]
                 view["state"].setLabel(state, textColor=state_color)
 
-                cells = timeline_cells(schedules(item), self.start, end)
+                if key not in self.timeline_cache:
+                    self.timeline_cache[key] = timeline_cells(schedules(item), self.start, end)
+                cells = self.timeline_cache[key]
                 chosen = selected_cell(cells, at) if active else -1
 
                 while len(view["cells"]) < len(cells):

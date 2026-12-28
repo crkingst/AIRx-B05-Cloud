@@ -186,6 +186,8 @@ check("Force Refresh All Guide Metadata" in main and "refresh_due_guides()" in m
 check("streaming_engine_tests" not in main and "plugin.video.torrest" not in main and "plugin.video.jacktorr" not in main, "Unrequested additional engine menus removed")
 check('folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")' in main and 'OPEN FULL ELEMENTUM' in main, "Permanent Elementum access independent of provider listing")
 check('def elementum_repair()' in main and 'elementum_status(EXEC)' in main, "Direct installation diagnostics and explicit repair")
+check("guide_batch_loader()" in main and "alias_indexes=alias_indexes" in main, "Guide reuses requests and indexed name matching")
+check("self.timeline_cache" in grid_source and 'view.get("logo_path") != logo' in grid_source, "Guide scrolling reuses timeline and logo controls")
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
 check('universal_search()' in main and 'unified_source.py' in prep, 'unified source entry is packaged and wired')

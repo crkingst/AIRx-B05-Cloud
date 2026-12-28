@@ -30,7 +30,7 @@ from github_manager import (GitHubError, search_repositories,
 from internet_discovery import (read_url, DiscoveryError, search_external_repositories,
                                 package_external_repository, scan_website as inspect_website,
                                 feed_id, load_media_feed, load_media_feed_details, validate_url)
-from epg_guide import load_xmltv, channel_programmes, now_next, format_clock, combined_channel_programmes, combine_epgs, clean_guide_text
+from epg_guide import load_xmltv, channel_programmes, now_next, format_clock, combined_channel_programmes, combine_epgs, clean_guide_text, guide_batch_loader
 from unified_source import classify_input, guide_cells, website_zip_links
 from cable_mode import favorite_lineup, guide_lineup, is_live_channel, channel_metadata, playable_paths
 from cable_remote import start_cable, clear_session, last_channel, read_playback_status
@@ -385,9 +385,14 @@ def clear_source_guide(ident):
 
 def _programmes_for_item(item, data=None):
     data = data if isinstance(data, dict) else read_cache()
-    allowed = {s["id"] for s in _internet_sources(data)+standalone_guides(data) if s.get("enabled", True)}
-    guides = data.get("_guide_view") if "_guide_view" in data else {k:v for k,v in read_guide_cache().items() if k in allowed}
-    return combined_channel_programmes(guides or {}, item.get("sources", []), item.get("title", ""))
+    if "_guide_view" in data:
+        guides = data["_guide_view"]
+        alias_indexes = data.setdefault("_guide_alias_indexes", {})
+    else:
+        allowed = {s["id"] for s in _internet_sources(data)+standalone_guides(data) if s.get("enabled", True)}
+        guides = {k:v for k,v in read_guide_cache().items() if k in allowed}
+        alias_indexes = None
+    return combined_channel_programmes(guides or {}, item.get("sources", []), item.get("title", ""), alias_indexes=alias_indexes)
 
 def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False):
     """Traditional cable grid first; retain the existing local-first list as a fallback."""
@@ -622,18 +627,20 @@ def show_channel_schedule(key):
     D.textviewer(item["title"] + " — Channel Schedule", "\n\n".join(lines))
 
 
-def _refresh_source_guide(data, source):
+def _refresh_source_guide(data, source, fetch=None):
     urls = list(dict.fromkeys(str(source.get("epg_url") or "").splitlines()))
     urls = [u.strip() for u in urls if u.strip()]
     if not urls:
         return False
     guides = read_guide_cache()
     successes, errors = [], []
+    fetch = fetch or guide_batch_loader()
     for url in urls:
-        try:
-            successes.append(load_xmltv(url))
-        except Exception as exc:
-            errors.append(str(exc)[:100])
+        guide, error = fetch(url)
+        if guide is not None:
+            successes.append(guide)
+        else:
+            errors.append(error)
     if not successes:
         source["epg_error"] = "; ".join(errors)[:180]
         return False
@@ -676,6 +683,7 @@ def refresh_due_guides(force=False):
     due = []
     changed = False
     seen = set()
+    fetch = guide_batch_loader()
     for source in sources:
         ident = source.get("id")
         if not ident or ident in seen or not source.get("enabled", True):
@@ -683,7 +691,9 @@ def refresh_due_guides(force=False):
         seen.add(ident)
         if not source.get("epg_url") and not source.get("epg_manual"):
             detected = source.get("playlist_epg_url") or ""
-            if not detected and source.get("url"):
+            if not detected and source.get("url") and (force or now - float(source.get("epg_discovery_attempt", 0) or 0) >= 6*3600):
+                source["epg_discovery_attempt"] = now
+                changed = True
                 try:
                     _, final_url, detected = load_media_feed_details(source["url"])
                     source["final_url"] = final_url
@@ -693,7 +703,7 @@ def refresh_due_guides(force=False):
                 source["playlist_epg_url"] = detected
                 source["epg_url"] = detected
                 changed = True
-        if source.get("epg_url") and (force or now - guides.get(ident, {}).get("loaded_at", 0) > 6*3600):
+        if source.get("epg_url") and (force or (now - guides.get(ident, {}).get("loaded_at", 0) > 6*3600 and now - float(source.get("epg_refresh_attempt", 0) or 0) >= 15*60)):
             due.append(source)
     if due:
         progress = xbmcgui.DialogProgress()
@@ -705,7 +715,8 @@ def refresh_due_guides(force=False):
                 progress.update(int(index*100/max(1,len(due))),
                                 str(source.get("name") or "TV guide")[:80])
                 try:
-                    _refresh_source_guide(data, source)
+                    source["epg_refresh_attempt"] = time.time()
+                    _refresh_source_guide(data, source, fetch=fetch)
                 except Exception as exc:
                     source["epg_error"] = str(exc)[:160]
         finally:
@@ -727,6 +738,7 @@ def refresh_guide_data():
     progress = xbmcgui.DialogProgress()
     progress.create("AIRx — TV Guide", "Refreshing programme schedules...")
     updated = failed = 0
+    fetch = guide_batch_loader()
     try:
         for index, source in enumerate(sources):
             progress.update(int(index * 100 / max(1, len(sources))),
@@ -740,7 +752,8 @@ def refresh_guide_data():
                     source["epg_url"] = detected
                 except Exception:
                     pass
-            if _refresh_source_guide(data, source):
+            source["epg_refresh_attempt"] = time.time()
+            if _refresh_source_guide(data, source, fetch=fetch):
                 updated += 1
             else:
                 failed += 1
