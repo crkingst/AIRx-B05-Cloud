@@ -70,7 +70,7 @@ check('_LOCALS' in epg_source and '_SPORTS' in epg_source and 'return us_feeds[:
 check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/','https://tinyurl.com/diggz123','https://mhdzumair.github.io/MediaFusion','https://sam-max.github.io/repository.jacktook','https://unhingedthemes.github.io')),'five additional requested test repositories are preloaded')
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
-check(len(buttons)==8 and len(ids)==8,'eight direct TV navigation tiles, no duplicate IDs')
+check(len(buttons)==9 and len(ids)==9,'eight original TV tiles plus NordVPN, no duplicate IDs')
 check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
@@ -106,8 +106,9 @@ check({b.findtext('onclick') for b in buttons}=={
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=TV%20Series,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Sports,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=add_source_center,return)',
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)'
-},'all eight tiles use real bundled AIRx actions')
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)',
+    'StartAndroidActivity(com.nordvpn.android)'
+},'original eight actions and native NordVPN launcher')
 check('patch_every_launch_logo(src)' in prep and 'startXBMCWithLogo' in prep,'cached startup paths use launcher splash')
 check('D.multiselect(' in main and 'bulk_favorites_context' in main and 'addContextMenuItems' in main,'bulk favorites uses native multi-select and remote context actions')
 check('xbmc.Player().play(path)' in main,'existing playback handoff preserved')
@@ -187,7 +188,7 @@ check("streaming_engine_tests" not in main and "plugin.video.torrest" not in mai
 check('folder("ELEMENTUM — FULL MENU / STATUS", "elementum_hub")' in main and 'OPEN FULL ELEMENTUM' in main, "Permanent Elementum access independent of provider listing")
 check('def elementum_repair()' in main and 'elementum_status(EXEC)' in main, "Direct installation diagnostics and explicit repair")
 check("guide_batch_loader()" in main and "alias_indexes=alias_indexes" in main, "Guide reuses requests and indexed name matching")
-check("self.timeline_cache" in grid_source and 'view.get("logo_path") != logo' in grid_source, "Guide scrolling reuses timeline and logo controls")
+check("self.timeline_cache" in (ROOT/"b07/cable_grid.py").read_text(encoding="utf-8") and 'view.get("logo_path") != logo' in (ROOT/"b07/cable_grid.py").read_text(encoding="utf-8"), "Guide scrolling reuses timeline and logo controls")
 check('folder("GAIA — FULL MENU / STATUS", "gaia_hub")' in main and 'addon_status(EXEC, GAIA)' in main, "Gaia native hub and independent status available")
 print(f'{count} OFFLINE KIT CHECKS PASSED; native Android build and real device execution not tested.')
 
@@ -196,7 +197,7 @@ check('useDetails=True' in main and 'Full programme schedule' in main, 'time-ali
 
 check('patch_cable_keymaps(src)' in prep and 'cable_remote.py' in prep,'fullscreen remote bindings and cable scripts are bundled')
 check('SMART SEARCH' in main and 'discover_internet_sources()' in main,'smart search includes internet source discovery')
-check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key)' in main,'favorite-channel cable playback is wired')
+check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key, guide_origin=guide_origin)' in main,'favorite-channel cable playback is wired')
 
 
 check('world_source_hunter.py' in prep and 'scan_github_sources' in main,'broad GitHub source hunter is packaged and wired')
@@ -220,9 +221,14 @@ check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_gu
 
 cable_mode=(ROOT/'b07/cable_mode.py').read_text(encoding='utf-8')
 check('def guide_lineup(items)' in cable_mode and 'guide_lineup(sorted_channels(channel_items))' in main,'temporary channel-surf lineup can be built from any visible guide view')
-check(main.count('cable_watch(key, channel_items=items)') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
-check('def cable_watch(key="", preferred=None, channel_items=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')
+check(main.count('cable_watch(key, channel_items=items, guide_origin=') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
+check('def cable_watch(key="", preferred=None, channel_items=None, guide_origin=None, guide_data=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')
 
 grid_source=(ROOT/'b07/cable_grid.py').read_text(encoding='utf-8')
+check('def resume_guide()' in main and 'def return_to_guide(' in remote and 'selected_key=initial_key' in main, 'Back returns to original guide and selected channel')
+check('AIRx.TuningChannel' in remote and 'patch_tuning_screen(src)' in prep, 'Branded tuning transition included')
+check('for index in set((selected,' in main and 'guide_data=data' in main, 'Selected channel and neighbours get priority schedule lookup')
+check("'MOVIES  |  SERIES  |  LIVE TV  |  SPORTS  |  MUSIC'" not in prep and "'MUSIC', font=" not in prep, 'Music branding removed while keeping remaining artwork')
+check('g.get("category") != "Music & Concerts"' in main, 'Music category hidden from AIRx catalogue without deleting saved data')
 check('def refresh_rows(self)' in grid_source and 'self.removeControls' not in grid_source,'TV guide scroll updates persistent controls without removing the full screen')
 check('self.refresh_rows()' in grid_source and 'setColorDiffuse' in grid_source,'TV guide selection highlight updates in place while scrolling')

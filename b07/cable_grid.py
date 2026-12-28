@@ -29,7 +29,7 @@ def selected_cell(cells, at):
     return next((i for i, c in enumerate(cells) if c[0] <= at < c[1]), -1)
 
 
-def show_grid(items, title, metadata, schedules, health, favorites, white):
+def show_grid(items, title, metadata, schedules, health, favorites, white, selected_key=""):
     """Display a remote-controlled guide using persistent controls to avoid scroll flicker."""
     import xbmcgui
     from smartlibrary import group_id
@@ -37,7 +37,7 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
 
     class Guide(xbmcgui.WindowDialog):
         def __init__(self):
-            self.row = 0
+            self.row = next((i for i, item in enumerate(items) if group_id(item) == selected_key), 0)
             self.slot = 0
             self.start = int(time.time() // STEP) * STEP
             self.initial = self.start

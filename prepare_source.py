@@ -167,7 +167,7 @@ def render_home_hero(path):
     d.text((82,292), 'YOUR WORLD', font=font(72,True), fill='#FFC34E',
            stroke_width=2, stroke_fill='#8A5919')
     d.line((88,385,700,385), fill='#1AB8FF', width=5)
-    d.text((92,414), 'MOVIES  |  SERIES  |  LIVE TV  |  SPORTS  |  MUSIC',
+    d.text((92,414), 'MOVIES  |  SERIES  |  LIVE TV  |  SPORTS',
            font=font(20,True), fill='#DDEBFA')
 
     def panel(box):
@@ -214,16 +214,14 @@ def render_home_hero(path):
     d.text((1460,416), 'SPORTS', font=font(19,True), fill='#F7D27C')
 
     panel((1650,176,1875,450))
-    for i,height in enumerate((36,62,94,126,88,58,108,76,42)):
-        x = 1670+i*21
-        d.rounded_rectangle((x,390-height,x+12,390), radius=5,
-                            fill=('#35B9FF' if i%2==0 else '#B07CFF'))
-    d.arc((1690,205,1845,365), 185, 355, fill='#D8E8FF', width=13)
-    d.rounded_rectangle((1682,280,1725,355), radius=16,
-                        fill='#152C48', outline='#D9E9FF', width=5)
-    d.rounded_rectangle((1810,280,1853,355), radius=16,
-                        fill='#152C48', outline='#D9E9FF', width=5)
-    d.text((1710,416), 'MUSIC', font=font(19,True), fill='#F7D27C')
+    for row in range(2):
+        for col in range(2):
+            x = 1670 + col * 92
+            y = 205 + row * 98
+            d.rounded_rectangle((x,y,x+80,y+82), radius=7,
+                                fill=colors[row*2+col], outline='#6CBFEA', width=3)
+            d.polygon([(x+29,y+23),(x+29,y+59),(x+56,y+41)], fill='#E8F4FF')
+    d.text((1710,416), 'SERIES', font=font(19,True), fill='#F7D27C')
 
     d.line((65,165,1870,165), fill='#B88B3C', width=2)
     d.line((65,492,1870,492), fill='#147FC0', width=3)
@@ -306,8 +304,8 @@ def patch_cable_keymaps(src):
     maps = {
         "keyboard.xml": {"up": ("ChapterOrBigStepForward","next"), "down": ("ChapterOrBigStepBack","prev"),
                          "pageup": ("SkipNext","ch_next"), "pagedown": ("SkipPrevious","ch_prev"),
-                         "i": ("Info","info"), "backspace": ("Fullscreen","fullscreen"),
-                         "browser_back": ("Fullscreen","fullscreen")},
+                         "i": ("Info","info"), "backspace": ("Fullscreen","back_key"),
+                         "browser_back": ("Fullscreen","back_key")},
         "remote.xml": {"up": ("ChapterOrBigStepForward","next"), "down": ("ChapterOrBigStepBack","prev"),
                        "pageplus": ("SkipNext","ch_next"), "pageminus": ("SkipPrevious","ch_prev"),
                        "info": ("Info","info"), "back": ("Back","back"), "guide": ("ActivateWindow(TVGuide)","guide")}
@@ -332,6 +330,25 @@ def patch_cable_keymaps(src):
         path.write_text(updated,encoding="utf-8")
 
 
+def patch_tuning_screen(src):
+    # Only show a branded cover while a cable tune is pending.
+    path = src/'addons/skin.estuary/xml/MyVideoNav.xml'
+    text = path.read_text(encoding='utf-8')
+    marker = '</controls>\n</window>'
+    if text.count(marker) != 1:
+        raise ValueError('Unexpected video navigation skin layout')
+    cover = '''<control type="group">
+        <visible>!String.IsEmpty(Window(Home).Property(AIRx.TuningChannel))</visible>
+        <control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="FF081524">colors/white.png</texture></control>
+        <control type="label"><left>120</left><top>410</top><width>1680</width><height>100</height><font>font37</font><align>center</align><textcolor>FFE7B94E</textcolor><label>AIRx  |  CONNECTING</label></control>
+        <control type="label"><left>120</left><top>520</top><width>1680</width><height>90</height><font>font37</font><align>center</align><textcolor>FFEAF4FF</textcolor><label>$INFO[Window(Home).Property(AIRx.TuningChannel)]</label></control>
+    </control>
+    '''
+    updated = text.replace(marker, cover + marker)
+    ET.fromstring(updated)
+    path.write_text(updated, encoding='utf-8')
+
+
 def apply(src):
     version=src/'version.txt'; home=src/'addons/skin.estuary/xml/Home.xml'
     for p in [version,home,src/'tools/android/packaging/Makefile.in']:
@@ -340,6 +357,7 @@ def apply(src):
     render_home_hero(HERE/'branding/airx_extreme_hero.jpg')
     patch_native_installer(src)
     patch_cable_keymaps(src)
+    patch_tuning_screen(src)
     patch_every_launch_logo(src)
     patch_version(version)
     enable_unknown_sources(src)

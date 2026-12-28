@@ -34,7 +34,7 @@ from internet_discovery import (read_url, DiscoveryError, search_external_reposi
 from epg_guide import load_xmltv, channel_programmes, now_next, format_clock, combined_channel_programmes, combine_epgs, clean_guide_text, guide_batch_loader
 from unified_source import classify_input, guide_cells, website_zip_links
 from cable_mode import favorite_lineup, guide_lineup, is_live_channel, channel_metadata, playable_paths
-from cable_remote import start_cable, clear_session, last_channel, read_playback_status
+from cable_remote import start_cable, clear_session, last_channel, read_playback_status, take_guide_resume, set_tuning_label
 from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts, is_us_channel, is_us_sports
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
 from zip_safety import (available_bytes, inspect_members, require_space,
@@ -50,7 +50,7 @@ DOWNLOADS = os.path.join(PROFILE, "downloads")
 MAX_CACHE = 20 * 1024 * 1024
 EXEC = xbmc.executeJSONRPC
 CATEGORIES = ["Movies", "TV Series", "Live TV", "Sports", "Documentaries",
-              "Classic & Retro", "Kids & Family", "Music & Concerts", "Other"]
+              "Classic & Retro", "Kids & Family", "Other"]
 
 def read_cache():
     try:
@@ -188,7 +188,7 @@ def media_folder(name):
 
 
 def more_video_menu():
-    choices = ["Sports", "Documentaries", "Classic & Retro", "Kids & Family", "Music & Concerts"]
+    choices = ["Sports", "Documentaries", "Classic & Retro", "Kids & Family"]
     selected = D.select("AIRx — More Video", choices)
     if selected >= 0:
         show([item for item in catalog() if item.get("category") == choices[selected]])
@@ -396,16 +396,18 @@ def _programmes_for_item(item, data=None):
         alias_indexes = None
     return combined_channel_programmes(guides or {}, item.get("sources", []), item.get("title", ""), alias_indexes=alias_indexes)
 
-def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False):
+def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False, initial_key=""):
     """Traditional cable grid first; retain the existing local-first list as a fallback."""
     import base64
     import struct
     import zlib
     from cable_grid import show_grid
-    try:
-        refresh_due_guides()
-    except Exception as exc:
-        xbmc.log("AIRx guide refresh: " + str(exc), xbmc.LOGWARNING)
+    # On return, show cached schedules immediately rather than refreshing the network.
+    if not initial_key:
+        try:
+            refresh_due_guides()
+        except Exception as exc:
+            xbmc.log("AIRx guide refresh: " + str(exc), xbmc.LOGWARNING)
     items = sorted_channels(items)
     # A tiny local white texture for tinted grid panels, independent of skin assets.
     white = os.path.join(PROFILE, "airx_grid_white.png")
@@ -428,7 +430,9 @@ def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=
                 if key not in cache:
                     cache[key]=_programmes_for_item(item,data)
                 return cache[key]
-            action,index=show_grid(items,heading_title,channel_metadata,programmes,read_playback_status(),favorites,white)
+            action,index=show_grid(items,heading_title,channel_metadata,programmes,read_playback_status(),favorites,white, selected_key=initial_key)
+            if index is not None and 0 <= index < len(items):
+                initial_key = group_id(items[index])
             if action=="close":
                 break
             if action=="menu":
@@ -438,7 +442,7 @@ def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=
                     continue
                 choice=options[chosen]
                 if choice=="Channel list view":
-                    return show_live_tv_guide_list(items,heading_title,allow_scopes)
+                    return show_live_tv_guide_list(items,heading_title,allow_scopes, initial_key=initial_key)
                 if choice=="Force Refresh All Guide Metadata":
                     try:
                         refresh_due_guides(force=True)
@@ -486,18 +490,19 @@ def show_live_tv_guide(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=
                 continue
             # Always establish a Cable Mode lineup from the visible guide view.
             # This includes US/Local/Sports/All TV channels without changing Favorites.
-            cable_watch(key, channel_items=items)
+            cable_watch(key, channel_items=items, guide_origin={"keys":[group_id(g) for g in items], "title":heading_title, "scopes":allow_scopes, "list_view":False}, guide_data=data)
             break
         finish()
     except Exception as exc:
         xbmc.log("AIRx grid fallback: "+str(exc),xbmc.LOGERROR)
-        show_live_tv_guide_list(items,heading_title,allow_scopes)
+        show_live_tv_guide_list(items,heading_title,allow_scopes, initial_key=initial_key)
 
-def show_live_tv_guide_list(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False):
+def show_live_tv_guide_list(items, heading_title="AIRx SMART TV GUIDE", allow_scopes=False, initial_key=""):
     """Local-first metadata guide; external schedules are optional cached information."""
     items = sorted_channels(items)
-    page = 0
     size = 80
+    initial_index = next((i for i, item in enumerate(items) if group_id(item) == initial_key), 0)
+    page = initial_index // size
     while True:
         data = read_cache()
         favorites = set(data.get("_favorites", []))
@@ -545,7 +550,8 @@ def show_live_tv_guide_list(items, heading_title="AIRx SMART TV GUIDE", allow_sc
         heading = heading_title + "  |  " + str(len(items)) + " channels"
         if not items:
             heading += " — no channels in this view"
-        picked = D.select(heading, options, useDetails=True, preselect=prefix if block else 0)
+        selected_row = next((i for i, item in enumerate(block) if group_id(item) == initial_key), 0)
+        picked = D.select(heading, options, useDetails=True, preselect=prefix+selected_row if block else 0)
         if picked < 0:
             break
         if allow_scopes and picked == 0:
@@ -606,7 +612,7 @@ def show_live_tv_guide_list(items, heading_title="AIRx SMART TV GUIDE", allow_sc
                 continue
             # Always establish a Cable Mode lineup from the visible guide view.
             # This includes US/Local/Sports/All TV channels without changing Favorites.
-            cable_watch(key, channel_items=items)
+            cable_watch(key, channel_items=items, guide_origin={"keys":[group_id(g) for g in items], "title":heading_title, "scopes":allow_scopes, "list_view":True}, guide_data=data)
             break
     finish()
 
@@ -1681,7 +1687,8 @@ def catalog():
             write_cache(data)
         except Exception:
             pass
-    return groups
+    # Keep saved data intact; omit the dedicated music collection from AIRx browsing.
+    return [g for g in groups if g.get("category") != "Music & Concerts"]
 
 def favorite_view(items):
     """Store the visible selection scope separately from the catalog."""
@@ -2090,7 +2097,7 @@ def show_live_favorites(items=None):
     show(items)
 
 
-def cable_watch(key="", preferred=None, channel_items=None):
+def cable_watch(key="", preferred=None, channel_items=None, guide_origin=None, guide_data=None):
     lineup = cable_channels(channel_items)
     if not lineup:
         D.ok("AIRx — Cable Mode", "No playable favorite channels are available.")
@@ -2105,16 +2112,26 @@ def cable_watch(key="", preferred=None, channel_items=None):
                 row["path"] = preferred["file"]
                 row["paths"] = [preferred["file"]] + [p for p in row.get("paths", []) if p != preferred["file"]]
                 break
+    # Start with the selected channel and its neighbours, not all seven-day schedules.
     lookup_items = channel_items if channel_items is not None else catalog()
     lookup = {group_id(item): item for item in lookup_items if is_live_channel(item)}
-    data = read_cache()
-    data["_guide_view"] = read_guide_cache()
-    for row in lineup:
-        item = lookup.get(row["key"])
-        if item:
-            current, upcoming = now_next(_programmes_for_item(item, data))
-            row["programmes"] = [p for p in (current, upcoming) if p]
-    start_cable(lineup, key)
+    selected = next(i for i,row in enumerate(lineup) if row["key"] == key)
+    set_tuning_label(lineup[selected]["title"])
+    try:
+        data = guide_data if isinstance(guide_data, dict) else read_cache()
+        if "_guide_view" not in data:
+            allowed = {s["id"] for s in _internet_sources(data)+standalone_guides(data) if s.get("enabled", True)}
+            data["_guide_view"] = {k:v for k,v in read_guide_cache().items() if k in allowed}
+        for index in set((selected, (selected-1)%len(lineup), (selected+1)%len(lineup))):
+            row = lineup[index]
+            item = lookup.get(row["key"])
+            if item:
+                current, upcoming = now_next(_programmes_for_item(item, data))
+                row["programmes"] = [p for p in (current, upcoming) if p]
+        start_cable(lineup, key, guide_origin=guide_origin)
+    except Exception:
+        set_tuning_label("")
+        raise
     finish()
 
 
@@ -2414,6 +2431,22 @@ def home_tools():
         actions[selected]()
 
 
+def resume_guide():
+    origin = take_guide_resume()
+    keys = origin.get("keys")
+    if not isinstance(keys, list) or not keys:
+        return easy_guide()
+    valid = {group_id(g):g for g in catalog() if is_live_channel(g)}
+    items = [valid[key] for key in keys if isinstance(key, str) and key in valid]
+    if not items:
+        D.ok("AIRx — TV Guide", "The previous guide view is no longer available.")
+        finish()
+        return
+    show = show_live_tv_guide_list if origin.get("list_view") else show_live_tv_guide
+    show(items, str(origin.get("title") or "AIRx SMART TV GUIDE")[:120],
+         bool(origin.get("scopes")), initial_key=str(origin.get("selected_key") or ""))
+
+
 def easy_guide():
     items = [g for g in catalog() if is_live_channel(g)]
     favorites = set(read_cache().get("_favorites", []))
@@ -2459,6 +2492,8 @@ def dispatch(action):
         home_tools()
     elif action == "easy_guide":
         easy_guide()
+    elif action == "resume_guide":
+        resume_guide()
     elif action == "browse_everything":
         browse_everything()
     elif action == "advanced_sources":

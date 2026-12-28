@@ -1,5 +1,7 @@
 name: AIRx Extreme Media Center B09.0 Final Fire TV Edition Toshiba 32V35U Fire TV ARMv7
 on:
+  push:
+    branches: [b090-elementum-access]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +35,7 @@ jobs:
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-EXTREME-B09.0-FINAL-TOSHIBA-32V35U-16-SOURCES-PLUS-ELEMENTUM-FireTV-ARMv7
+          name: AIRx-EXTREME-B09.0-FINAL-TOSHIBA-32V35U-16-SOURCES-ELEMENTUM-GAIA-FireTV-ARMv7
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
