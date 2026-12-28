@@ -1,5 +1,9 @@
 """Keep the local Cable Mode tuner responsive; callbacks and bounded startup timeout."""
+import time
 import xbmc
+import xbmcaddon
+import xbmcvfs
+from addon_settings import apply_default_once
 from cable_remote import handle_playback_error, mark_playback_started, poll_playback, playback_stopped
 
 class AIRxPlaybackMonitor(xbmc.Player):
@@ -24,9 +28,15 @@ class AIRxPlaybackMonitor(xbmc.Player):
 def run():
     monitor = xbmc.Monitor()
     player = AIRxPlaybackMonitor()
+    profile = xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.airxelite').getAddonInfo('profile'))
+    overlay_done = False
+    next_overlay_check = 0.0
     while not monitor.abortRequested():
         if monitor.waitForAbort(0.25):
             break
+        if not overlay_done and time.monotonic() >= next_overlay_check:
+            next_overlay_check = time.monotonic() + 10.0
+            overlay_done = apply_default_once(xbmcaddon.Addon, profile)
         try:
             poll_playback(player)
         except Exception as exc:

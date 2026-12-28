@@ -19,6 +19,7 @@ import xbmcplugin
 import xbmcvfs
 
 from smartlibrary import merge, search, group_id, source_allowed
+from addon_settings import ELEMENTUM_ID, overlay_enabled, set_overlay, record_overlay_choice, apply_default_once
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
                              index_provider, supports_background_index, manual_provider_shortcuts,
@@ -1316,6 +1317,42 @@ def available_addons():
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
     complete_source_install({"addon_id": addon_id, "name": name, "repository": False}, set())
 
+def configure_addon(addon_id):
+    try:
+        if addon_id == ELEMENTUM_ID:
+            apply_default_once(xbmcaddon.Addon, PROFILE)
+        xbmcaddon.Addon(addon_id).openSettings()
+    except Exception as exc:
+        D.ok("AIRx — Add-on Settings", "Could not open configuration.\n" + str(exc)[:180])
+
+def elementum_settings_menu():
+    try:
+        addon = xbmcaddon.Addon(ELEMENTUM_ID)
+    except Exception:
+        D.ok("AIRx — Elementum", "Elementum is not installed or available.")
+        return
+    apply_default_once(xbmcaddon.Addon, PROFILE)
+    while not xbmc.Monitor().abortRequested():
+        try:
+            enabled = overlay_enabled(addon)
+            label = "Playback overlay: " + ("ON — turn OFF" if enabled else "OFF — turn ON")
+        except Exception:
+            enabled = None
+            label = "Playback overlay setting unavailable"
+        action = D.select("AIRx — Elementum Settings", ["Open Elementum settings", label])
+        if action < 0:
+            return
+        if action == 0:
+            configure_addon(ELEMENTUM_ID)
+            addon = xbmcaddon.Addon(ELEMENTUM_ID)
+        elif action == 1 and enabled is not None:
+            try:
+                set_overlay(addon, not enabled)
+                record_overlay_choice(PROFILE)
+                notify("Elementum playback overlay " + ("OFF" if enabled else "ON"))
+            except Exception as exc:
+                D.ok("AIRx — Elementum", str(exc)[:200])
+
 def manage_addons():
     try:
         installed = addons(EXEC)
@@ -1335,17 +1372,28 @@ def manage_addons():
         return
     item = installed[selected]
     addon_id = item.get("addonid", "")
-    actions = ["Enable add-on" if not item.get("enabled") else "Disable add-on",
-               "Open Kodi add-on manager (settings / uninstall)"]
-    action = D.select(str(item.get("name") or addon_id), actions)
-    if action == 0:
-        try:
-            set_enabled(EXEC, addon_id, not bool(item.get("enabled")))
-            notify("Add-on state updated")
-        except Exception as exc:
-            D.ok("AIRx", "Kodi could not change this add-on.\n" + str(exc)[:200])
-    elif action == 1:
-        xbmc.executebuiltin("ActivateWindow(addonbrowser)")
+    while not xbmc.Monitor().abortRequested():
+        actions = ["Configure add-on", "Enable add-on" if not item.get("enabled") else "Disable add-on",
+                   "Open Kodi add-on manager"]
+        if addon_id == ELEMENTUM_ID:
+            actions.append("Elementum playback overlay")
+        action = D.select(str(item.get("name") or addon_id), actions)
+        if action < 0:
+            return
+        if action == 0:
+            configure_addon(addon_id)
+        elif action == 1:
+            try:
+                set_enabled(EXEC, addon_id, not bool(item.get("enabled")))
+                item["enabled"] = not bool(item.get("enabled"))
+                notify("Add-on state updated")
+            except Exception as exc:
+                D.ok("AIRx", "Kodi could not change this add-on.\n" + str(exc)[:200])
+        elif action == 2:
+            xbmc.executebuiltin("ActivateWindow(addonbrowser)")
+            return
+        elif action == 3:
+            elementum_settings_menu()
 
 def manage_sources():
     try:
@@ -2113,11 +2161,15 @@ def browse_everything():
 
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Refresh TV guide only"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data]
-    selected = D.select("AIRx — Manage Sources", choices)
-    if selected >= 0:
+               "Refresh saved sources now", "Refresh TV guide only", "Elementum Settings / Overlay"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, elementum_settings_menu]
+    while not xbmc.Monitor().abortRequested():
+        selected = D.select("AIRx — Manage Sources", choices)
+        if selected < 0:
+            return
         actions[selected]()
+        if selected != 4:
+            return
 
 def quick_search():
     query = D.input("Quick Search — movie, series, channel (empty = browse all)")

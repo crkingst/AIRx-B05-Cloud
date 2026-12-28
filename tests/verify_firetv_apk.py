@@ -25,6 +25,7 @@ with zipfile.ZipFile(apk) as archive:
         "assets/addons/plugin.video.airxelite/cable_grid.py",
         "assets/addons/plugin.video.airxelite/cable_remote.py",
         "assets/addons/plugin.video.airxelite/service.py",
+        "assets/addons/plugin.video.airxelite/addon_settings.py",
         "assets/addons/plugin.video.airxelite/world_source_hunter.py",
         "assets/addons/plugin.video.airxelite/zip_safety.py",
         "assets/addons/skin.estuary/resources/airx_extreme_hero.jpg",
@@ -57,7 +58,7 @@ with zipfile.ZipFile(apk) as archive:
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
     if manifest.attrib.get("name") != "AIRx Extreme Media Center":
         raise SystemExit("Wrong AIRx product name")
-    if manifest.attrib.get("version") != "0.8.7":
+    if manifest.attrib.get("version") != "0.8.8":
         raise SystemExit("Wrong AIRx add-on version")
     if archive.testzip():
         raise SystemExit("APK CRC verification failed")
