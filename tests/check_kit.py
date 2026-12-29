@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.31' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.32' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.31' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.32' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -71,7 +71,7 @@ check(all(url in main for url in ('https://silencebob2.github.io/forge-releases/
 root=ET.parse(ROOT/'overlay/Home.xml').getroot(); buttons=root.findall('.//control[@type="button"]')
 ids={b.attrib['id'] for b in buttons}
 check(len(buttons)==8 and len(ids)==8,'eight direct TV navigation tiles, no duplicate IDs')
-check(any(b.findtext('label')=='LIVE TV GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV opens unified library directly')
+check(any(b.findtext('label')=='LIVE TV & GUIDE' and b.findtext('onclick')=='ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)' for b in buttons),'Live TV & Guide opens the unified guide directly')
 check(all(b.findtext(t) in ids for b in buttons for t in ['onleft','onright','onup','ondown']),'all remote focus links refer to real controls')
 check(root.findtext('defaultcontrol') in ids,'initial focus exists')
 check("'POWERED BY KODI'" in prep and 'special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'AIRx hero artwork uses the APK-retained skin resources path')
@@ -93,20 +93,23 @@ check('airx_splash_mediacenter.webp' in prep,'splash artwork is applied to Andro
 check("skin.estuary/resources" in prep and 'airx_extreme_hero.jpg' in prep and 'special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg' in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'),'approved-style hero artwork is stored outside the Android-stripped media directory and wired into the TV home screen')
 check('zip_safety.py' in prep and 'zip_safety' in main,'storage-aware ZIP safety module is bundled into AIRx')
 check('disable_remote_event_server(src)' in prep,'Fire TV EventServer port-conflict mitigation is applied')
-check('ALL CONTENT FOUND' in main and 'ADD SOURCE' in main and 'SMART TV GUIDE' in main,'AIRx home has five clear choices')
+check(all(x in main for x in ('folder("MOVIES", "media_folder", name="Movies")','folder("TV SERIES", "media_folder", name="TV Series")','folder("LIVE TV & GUIDE", "easy_guide")','folder("SPORTS", "media_folder", name="Sports")','folder("FAVORITES", "simple_favorites")','folder("SEARCH", "search_center")','folder("ADD SOURCE", "add_source_center")','folder("SETTINGS", "settings_center")')),'AIRx plugin root has the approved eight simple destinations')
+check('def search_center()' in main and 'Browse All Indexed Content' in main and 'Discover Sources Automatically on GitHub' in main,'Search keeps full library browsing and automatic GitHub discovery one level down')
+check('def settings_center()' in main and 'Manage Saved Sources & TV Guides' in main and 'Fire TV Compatibility Report' in main,'Settings consolidates source management, add-ons, refresh and diagnostics')
+check('Manage saved sources' not in main[main.index('def add_source_center():'):main.index('def home_tools():')],'Add Source no longer duplicates source management from Settings')
 check('def live_tv()' in main and 'Filter by Country' in main and 'Filter by Group / Genre' in main,'Live TV library offers country and group filters')
 check('Radio & Podcasts' not in main and 'radio_search' not in main,'AIRx keeps radio and podcasts out of its video menu')
 check('media_class' in (ROOT/'b07/internet_discovery.py').read_text(encoding='utf-8'),'M3U parser tags channel entries for unified Live TV catalog')
 check(any(e.text=='THIRD-PARTY ADD-ONS ARE UNVERIFIED. INSTALL ONLY SOURCES YOU TRUST.' for e in root.findall('.//label')),'third-party safety notice is visible on AIRx home')
 check({b.findtext('onclick') for b in buttons}=={
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=browse_everything,return)',
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=simple_favorites,return)',
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Movies,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=TV%20Series,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=easy_guide,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=media_folder&name=Sports,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=simple_favorites,return)',
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=search_center,return)',
     'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=add_source_center,return)',
-    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=advanced_sources,return)'
+    'ActivateWindow(videos,plugin://plugin.video.airxelite/?action=settings_center,return)'
 },'all eight tiles use real bundled AIRx actions')
 check('patch_every_launch_logo(src)' in prep and 'startXBMCWithLogo' in prep,'cached startup paths use launcher splash')
 check('D.multiselect(' in main and 'bulk_favorites_context' in main and 'addContextMenuItems' in main,'bulk favorites uses native multi-select and remote context actions')

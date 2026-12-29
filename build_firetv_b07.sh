@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 exec > >(tee -a "$OUT/build.log") 2>&1
 trap 'echo "FIRE TV BUILD STOPPED at line $LINENO; inspect build.log. No APK installed." >&2' ERR
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "$(uname -m)" == x86_64 ]] || { echo 'Run on GitHub hosted x64 Linux only.'; exit 2; }
-WORK="${RUNNER_TEMP:?}/airx-firetv-armv7"
+WORK="${RUNNER_TEMP:?}/airx-firetv-universal"
 SRC="$WORK/source"
 BUILD="$WORK/build"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -48,8 +48,8 @@ git clone --depth 1 --branch "$TAG" https://github.com/xbmc/xbmc.git "$SRC"
 [[ "$(git -C "$SRC" rev-parse HEAD)" == "$COMMIT" ]] || { echo 'Unexpected upstream revision'; exit 2; }
 python3 "$KIT/prepare_source.py" "$SRC"
 git -C "$SRC" add -N addons/plugin.video.airxelite
-git -C "$SRC" diff --binary > "$OUT/AIRx_B09_8_FireTV_source_changes.patch"
-printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.31\nTarget ABI: %s\nTarget: Android-based ARM Fire TV; physical-device validation required\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B09_8_FireTV_build_target.txt"
+git -C "$SRC" diff --binary > "$OUT/AIRx_B10_0_FireTV_source_changes.patch"
+printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.32\nTarget ABI: %s\nTarget: Android-based ARM Fire TV; physical-device validation required\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B10_0_FireTV_build_target.txt"
 python3 "$KIT/tests/check_kit.py"
 (cd "$KIT/b07" && python3 -m unittest discover -v)
 bash "$KIT/fetch_example.sh"
@@ -67,16 +67,16 @@ mapfile -t apks < <(find "$SRC" "$BUILD" -maxdepth 1 -type f -name 'kodiapp-*.ap
 if (("${#apks[@]}" != 1)); then echo 'Expected exactly one fresh native APK.'; exit 3; fi
 APK="${apks[0]}"
 "$SDK/build-tools/33.0.1/apksigner" verify --print-certs "$APK" | tee "$OUT/signing_certificate.txt"
-"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B09_8_FireTV_badging.txt"
-"$SDK/build-tools/33.0.1/aapt" dump xmltree "$APK" AndroidManifest.xml > "$OUT/AIRx_B09_8_FireTV_manifest.txt"
-grep -q "package: name='com.airx.elite.b072'" "$OUT/AIRx_B09_8_FireTV_badging.txt"
-grep -q "application-label:'AIRx Extreme Media Center'" "$OUT/AIRx_B09_8_FireTV_badging.txt"
-grep -q "native-code: '$ABI'" "$OUT/AIRx_B09_8_FireTV_badging.txt"
-grep -q 'android.hardware.type.television' "$OUT/AIRx_B09_8_FireTV_manifest.txt"
-grep -q 'android.software.leanback' "$OUT/AIRx_B09_8_FireTV_manifest.txt"
-grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B09_8_FireTV_manifest.txt"
+"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B10_0_FireTV_badging.txt"
+"$SDK/build-tools/33.0.1/aapt" dump xmltree "$APK" AndroidManifest.xml > "$OUT/AIRx_B10_0_FireTV_manifest.txt"
+grep -q "package: name='com.airx.elite.b072'" "$OUT/AIRx_B10_0_FireTV_badging.txt"
+grep -q "application-label:'AIRx Extreme Media Center'" "$OUT/AIRx_B10_0_FireTV_badging.txt"
+grep -q "native-code: '$ABI'" "$OUT/AIRx_B10_0_FireTV_badging.txt"
+grep -q 'android.hardware.type.television' "$OUT/AIRx_B10_0_FireTV_manifest.txt"
+grep -q 'android.software.leanback' "$OUT/AIRx_B10_0_FireTV_manifest.txt"
+grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B10_0_FireTV_manifest.txt"
 python3 "$KIT/tests/verify_firetv_apk.py" "$APK" "$ABI"
-DEST="$OUT/AIRx_B09_8_FireTV_${ABI}_TEST.apk"
+DEST="$OUT/AIRx_B10_0_FireTV_${ABI}_TEST.apk"
 cp "$APK" "$DEST"
 (cd "$OUT" && sha256sum "$(basename "$DEST")" > SHA256SUMS.txt)
-echo "AIRx B09.8 FIRE TV ABI AND TV-MANIFEST VERIFIED (not yet device-tested): $DEST"
+echo "AIRx B10.0 FIRE TV ABI AND TV-MANIFEST VERIFIED (not yet device-tested): $DEST"

@@ -93,13 +93,48 @@ def notify(message):
     D.notification("AIRx", message, xbmcgui.NOTIFICATION_INFO, 5000)
 
 def root():
-    folder("ALL CONTENT FOUND", "browse_everything")
+    """Eight consistent, remote-friendly destinations; advanced controls stay nested."""
+    folder("MOVIES", "media_folder", name="Movies")
+    folder("TV SERIES", "media_folder", name="TV Series")
+    folder("LIVE TV & GUIDE", "easy_guide")
+    folder("SPORTS", "media_folder", name="Sports")
     folder("FAVORITES", "simple_favorites")
-    folder("ADD SOURCE — ZIP / URL / M3U", "add_source_center")
-    folder("MOVIES & SERIES", "movies_tv_menu")
-    folder("SMART TV GUIDE", "easy_guide")
-    folder("SEARCH GITHUB", "auto_github")
+    folder("SEARCH", "search_center")
+    folder("ADD SOURCE", "add_source_center")
+    folder("SETTINGS", "settings_center")
     finish()
+
+
+def search_center():
+    choices = [
+        "Search Movies, Series & Channels",
+        "Browse All Indexed Content",
+        "Discover Sources Automatically on GitHub",
+        "Search GitHub Manually",
+        "Advanced Source Discovery",
+        "More Video Categories"
+    ]
+    actions = [quick_search, browse_everything, auto_github, github_search,
+               world_source_hunter, more_video_menu]
+    selected = D.select("AIRx — SEARCH", choices)
+    if 0 <= selected < len(actions):
+        actions[selected]()
+
+
+def settings_center():
+    choices = [
+        "Manage Saved Sources & TV Guides",
+        "Repositories & Video Add-ons",
+        "Refresh All Sources Now",
+        "Refresh TV Guide Now",
+        "Fire TV Compatibility Report",
+        "Kodi Settings"
+    ]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data,
+               firetv_compatibility_report, lambda: xbmc.executebuiltin("ActivateWindow(settings)")]
+    selected = D.select("AIRx — SETTINGS", choices)
+    if 0 <= selected < len(actions):
+        actions[selected]()
 
 def movies_tv_menu():
     folder("MOVIES", "media_folder", name="Movies")
@@ -2342,10 +2377,9 @@ def add_source_center():
         "Free movie and series add-ons (no Debrid)",
         "Enter source URL — M3U, ZIP, website or XMLTV",
         "Choose ZIP from this device",
-        "Add public US Live TV playlist",
-        "Manage saved sources"
+        "Add public US Live TV playlist"
     ]
-    actions = [preloaded_test_sources, movie_test_addons, simple_source, local_zip, add_public_tv, advanced_sources]
+    actions = [preloaded_test_sources, movie_test_addons, simple_source, local_zip, add_public_tv]
     selected = D.select("AIRx — ADD SOURCE", choices)
     if selected >= 0:
         actions[selected]()
@@ -2417,6 +2451,10 @@ def dispatch(action):
         auto_github()
     elif action == "simple_favorites":
         simple_favorites()
+    elif action == "search_center":
+        search_center()
+    elif action == "settings_center":
+        settings_center()
     elif action == "quick_search":
         quick_search()
     elif action == "simple_source":

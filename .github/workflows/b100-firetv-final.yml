@@ -1,0 +1,69 @@
+name: AIRx B10.0 Final Universal Fire TV
+on:
+  push:
+    branches: [b100-firetv-final]
+    paths:
+      - '.github/workflows/b100-firetv-final.yml'
+      - 'build_firetv_b07.sh'
+      - 'tests/verify_firetv_apk.py'
+      - 'prepare_source.py'
+      - 'b07/**'
+      - 'branding/**'
+      - 'overlay/**'
+      - 'tests/**'
+      - 'fetch_example.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: airx-b100-firetv-final
+  cancel-in-progress: true
+jobs:
+  build-firetv:
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b100-firetv-final' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a]
+    env:
+      AIRX_ABI: ${{ matrix.abi }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore stable B07.2 test signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: airx-b072-firetv-debug-keystore-v1
+      - name: Run GitHub discovery, Smart Guide, guide channel surfing and directional recovery and source preset regression tests
+        run: python3 -m unittest discover -s b07 -v
+      - name: Verify Python syntax
+        run: python3 -m py_compile prepare_source.py b07/main.py b07/runtime_adapter.py b07/smartlibrary.py b07/github_manager.py b07/internet_discovery.py b07/epg_guide.py b07/live_tv_filters.py b07/unified_source.py b07/cable_mode.py b07/cable_grid.py b07/cable_remote.py b07/service.py b07/addon_settings.py b07/firetv_diagnostics.py b07/world_source_hunter.py b07/zip_safety.py tests/verify_firetv_apk.py
+      - name: Verify entire offline kit before native setup
+        run: |
+          python3 -m pip install Pillow
+          python3 tests/check_kit.py
+      - name: Build native AIRx B10.0 Fire TV APK (${{ matrix.abi }})
+        shell: bash
+        run: bash build_firetv_b07.sh
+      - name: Upload verified Fire TV candidate (${{ matrix.abi }})
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B10.0-FireTV-${{ matrix.abi }}
+          path: |
+            dist-firetv/*.apk
+            dist-firetv/*.zip
+            dist-firetv/*.txt
+            dist-firetv/*.patch
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Fire TV build diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AIRx-B10.0-FireTV-Build-Log-${{ matrix.abi }}
+          path: dist-firetv/build.log
+          if-no-files-found: warn
+          retention-days: 14
