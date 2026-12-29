@@ -13,7 +13,7 @@ class FakeAddon:
         self.writes = []
 
     def getSetting(self, key):
-        return self.values.get(key, "false")
+        return self.values.get(key, "")
 
     def setSetting(self, key, value):
         self.values[key] = value
@@ -22,7 +22,7 @@ class FakeAddon:
 
 class ElementumQuietSettingsTests(unittest.TestCase):
     def test_all_background_notices_and_overlays_are_disabled(self):
-        addon = FakeAddon({key: "false" for key in QUIET_SETTINGS})
+        addon = FakeAddon({key: ("true" if key == "enable_overlay_status" else "false") for key in QUIET_SETTINGS})
         self.assertTrue(apply_quiet_settings(addon))
         self.assertEqual(read_quiet_settings(addon), QUIET_SETTINGS)
         self.assertEqual(set(addon.writes), set(QUIET_SETTINGS.items()))
