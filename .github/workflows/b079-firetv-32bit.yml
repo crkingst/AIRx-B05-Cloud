@@ -1,7 +1,7 @@
-name: AIRx B09.7 Fire TV ARM Compatibility
+name: AIRx B09.8 Fire TV ARM Compatibility
 on:
   push:
-    branches: [b097-firetv-install-verification]
+    branches: [b098-auto-refresh]
     paths:
       - '.github/workflows/b079-firetv-32bit.yml'
       - 'build_firetv_b07.sh'
@@ -16,11 +16,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: airx-b097-firetv-install-verification
+  group: airx-b098-auto-refresh
   cancel-in-progress: true
 jobs:
   build-firetv:
-    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b097-firetv-install-verification' }}
+    if: ${{ github.event.repository.private == false && github.ref == 'refs/heads/b098-auto-refresh' }}
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +44,14 @@ jobs:
         run: |
           python3 -m pip install Pillow
           python3 tests/check_kit.py
-      - name: Build native AIRx B09.7 Fire TV APK (${{ matrix.abi }})
+      - name: Build native AIRx B09.8 Fire TV APK (${{ matrix.abi }})
         shell: bash
         run: bash build_firetv_b07.sh
       - name: Upload verified Fire TV candidate (${{ matrix.abi }})
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B09.7-FireTV-${{ matrix.abi }}
+          name: AIRx-B09.8-FireTV-${{ matrix.abi }}
           path: |
             dist-firetv/*.apk
             dist-firetv/*.zip
@@ -63,7 +63,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: AIRx-B09.7-FireTV-Build-Log-${{ matrix.abi }}
+          name: AIRx-B09.8-FireTV-Build-Log-${{ matrix.abi }}
           path: dist-firetv/build.log
           if-no-files-found: warn
           retention-days: 14

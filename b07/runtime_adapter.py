@@ -137,3 +137,21 @@ def index_provider(execute, provider, cancelled=lambda: False):
                 if len(indexed) >= MAX_INDEX_ITEMS:
                     break
     return indexed
+
+
+def due_addon_ids(ids, data, now, interval=24*3600, retry_interval=15*60):
+    """Newly installed enabled add-ons are due immediately, independently of feed scans.
+
+    Failed/cancelled attempts are retried on later browsing, not on every button press.
+    Only a successful nonempty refresh updates the success timestamp.
+    """
+    checked = data.get("_addon_checked", {})
+    attempted = data.get("_addon_attempted", {})
+    def stamp(values, ident):
+        try:
+            return float(values.get(ident, 0) or 0)
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            return 0
+    return [ident for ident in ids
+            if (not stamp(checked, ident) or now - stamp(checked, ident) >= interval)
+            and (not stamp(attempted, ident) or now - stamp(attempted, ident) >= retry_interval)]

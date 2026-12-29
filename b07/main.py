@@ -21,7 +21,7 @@ import xbmcvfs
 from smartlibrary import merge, search, group_id, source_allowed
 from runtime_adapter import (ADDON_ID, MAX_PROVIDERS, addons, available_video_addons, providers,
                              repositories, media_sources, set_enabled,
-                             index_provider)
+                             index_provider, due_addon_ids)
 from github_manager import (GitHubError, search_repositories,
                             inspect_repository, package_repository,
                             parse_repository_url)
@@ -178,6 +178,8 @@ def media_addon_shortcut(key):
         if D.yesno("Enable " + label + "?", "Kodi reports this add-on is installed but disabled. Try enabling it through Kodi?"):
             try:
                 set_enabled(EXEC, addon_id, True)
+                if shortcut_enabled(addon_id):
+                    index_selected_sources([addon_id])
             except Exception:
                 D.ok("AIRx", "Kodi could not enable this add-on. Check its dependencies and compatibility.")
     elif state == "missing":
@@ -1287,7 +1289,12 @@ def manage_internet_sources():
         set_source_epg(item, data, "disable")
     elif action == 4:
         item["enabled"] = not bool(item.get("enabled", True))
+        if item["enabled"]:
+            item.pop("last_checked", None)
+            data.pop("_last_auto_attempt", None)
         write_cache(data)
+        if item["enabled"]:
+            refresh(automatic=True)
         notify("Internet source state updated")
     elif action == 5:
         if D.yesno("Remove internet source?", str(item.get("name")) + "\nThis removes its saved catalog entries from AIRx."):
@@ -1402,7 +1409,10 @@ def manage_addons():
     action = D.select(str(item.get("name") or addon_id), actions)
     if action == 0:
         try:
-            set_enabled(EXEC, addon_id, not bool(item.get("enabled")))
+            enabling = not bool(item.get("enabled"))
+            set_enabled(EXEC, addon_id, enabling)
+            if enabling and shortcut_enabled(addon_id):
+                index_selected_sources([addon_id])
             notify("Add-on state updated")
         except Exception as exc:
             D.ok("AIRx", "Kodi could not change this add-on.\n" + str(exc)[:200])
@@ -1441,21 +1451,20 @@ def refresh(automatic=False):
     ids = list(enabled)
     if automatic:
         now = time.time()
-        if now - float(data.get("_last_auto_attempt", 0) or 0) < 6*3600:
-            return
+        feed_window_open = now - float(data.get("_last_auto_attempt", 0) or 0) >= 6*3600
         def due(source):
             try:
                 import calendar
                 return now-calendar.timegm(time.strptime(source.get("last_checked",""), "%Y-%m-%d %H:%M UTC")) >= 24*3600
             except (ValueError, TypeError):
                 return True
-        sources = [source for source in sources if due(source)]
-        checked = data.get("_addon_checked", {})
-        ids = [ident for ident in ids if now-float(checked.get(ident, 0) or 0) >= 24*3600]
+        sources = [source for source in sources if feed_window_open and due(source)]
+        ids = due_addon_ids(ids, data, now)
         if not ids and not sources:
             return
-        data["_last_auto_attempt"] = now
-        write_cache(data)
+        if sources:
+            data["_last_auto_attempt"] = now
+            write_cache(data)
     if not ids and not sources:
         if not automatic:
             D.ok("AIRx", "No enabled video add-ons or saved internet feeds were found. Add a repository or playlist first.")
@@ -1483,6 +1492,8 @@ def refresh(automatic=False):
             progress.update(int(i * 100 / max(1, total_tasks)), "Scanning " + str(label)[:80])
             try:
                 if kind == "addon":
+                    data.setdefault("_addon_attempted", {})[ident] = time.time()
+                    write_cache(data)
                     rows = index_provider(EXEC, ident,
                         lambda: monitor.abortRequested() or progress.iscanceled())
                     if rows is None:
@@ -1498,8 +1509,9 @@ def refresh(automatic=False):
                     source["playlist_epg_url"] = detected_epg or source.get("playlist_epg_url", "")
                     if not source.get("epg_manual"):
                         source["epg_url"] = source["playlist_epg_url"]
-                    source["last_count"] = len(rows)
-                    source["last_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
+                    if rows:
+                        source["last_count"] = len(rows)
+                        source["last_checked"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
                     if source.get("epg_url"):
                         progress.update(int(i * 100 / max(1, total_tasks)),
                                         "Loading TV guide: " + str(label)[:70])
@@ -1507,9 +1519,9 @@ def refresh(automatic=False):
                             epg_updated += 1
                         else:
                             epg_failed += 1
-                if not rows and data.get(ident):
+                if not rows:
                     failed += 1
-                    failures.append(str(label)[:60] + ": empty listing; previous titles kept")
+                    failures.append(str(label)[:60] + ": empty listing; previous titles kept if available")
                     continue
                 data[ident] = rows
                 if kind == "addon":
@@ -1763,6 +1775,8 @@ def index_selected_sources(ids):
                 break
             progress.update(int(i*100/max(1,len(ids))), str(ident))
             try:
+                data.setdefault("_addon_attempted", {})[ident] = time.time()
+                write_cache(data)
                 rows = index_provider(EXEC, ident, lambda: progress.iscanceled() or monitor.abortRequested())
                 if rows is None:
                     break
@@ -1791,7 +1805,9 @@ def install_named_video_addon(addon_id, label):
         return False
     xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
     ready = wait_for_source(addon_id, seconds=90) and shortcut_enabled(addon_id)
-    if not ready:
+    if ready:
+        index_selected_sources([addon_id])
+    else:
         D.ok("AIRx — Installation not confirmed", "Add-on state: " + shortcut_state(addon_id) + ". Check Installed Video Add-ons and the Fire TV Compatibility Report. Kodi may still be installing; no success has been assumed.")
     return ready
 
@@ -1835,6 +1851,7 @@ def complete_source_install(details, before, target_addon_id=None):
     if target_addon_id:
         state = shortcut_state(target_addon_id)
         if state == "enabled":
+            index_selected_sources([target_addon_id])
             notify("Add-on installed and enabled; open it to test listings.")
         elif state == "disabled":
             D.ok("AIRx — Add-on disabled", "Kodi recognizes the add-on but has not enabled it. Check Installed Video Add-ons and dependencies.")
@@ -2521,7 +2538,7 @@ def run():
     if action == "bulk_favorites_context":
         bulk_favorites(ARGS.get("view", [""])[0], ARGS.get("initial", [""])[0])
         return
-    if action in ("root", "browse_everything", "movies_tv_menu", "all"):
+    if action in ("root", "browse_everything", "movies_tv_menu", "media_folder", "all"):
         try:
             refresh(automatic=True)
         except Exception:

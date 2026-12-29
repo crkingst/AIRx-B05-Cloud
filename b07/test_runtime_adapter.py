@@ -89,3 +89,20 @@ class RuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomaticRefreshPolicyTests(unittest.TestCase):
+    def test_new_addon_not_blocked_by_previous_feed_refresh(self):
+        from runtime_adapter import due_addon_ids
+        now = 200000
+        data = {"_last_auto_attempt": now-1, "_addon_checked": {"old": now-10}}
+        self.assertEqual(due_addon_ids(["old","new"],data,now),["new"])
+    def test_retry_after_failure_and_daily_success(self):
+        from runtime_adapter import due_addon_ids
+        now = 200000
+        data = {"_addon_checked": {"old": now-86400, "recent": now-100},
+                "_addon_attempted":{"failed":now-100,"retry":now-901}}
+        self.assertEqual(due_addon_ids(["old","recent","failed","retry"],data,now),["old","retry"])
+    def test_invalid_timestamp_does_not_block_new_install(self):
+        from runtime_adapter import due_addon_ids
+        self.assertEqual(due_addon_ids(["new"],{"_addon_checked":{"new":"bad"}},200000),["new"])
