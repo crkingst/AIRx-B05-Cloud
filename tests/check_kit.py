@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.26' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.27' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.26' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.27' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -221,6 +221,9 @@ check('def resume_guide()' in main and 'def return_to_guide(' in remote, 'Back r
 check('guide_batch_loader()' in main and 'alias_indexes=alias_indexes' in main, 'Guide refresh reuses requests and indexes aliases')
 check('self.timeline_cache' in grid_source, 'Guide reuses timeline data during scrolling')
 check('for index in set((selected,' in main and 'guide_data=data' in main, 'Channel tune prioritizes current channel and neighbours')
-check('Force Refresh All Guide Metadata' in main and 'FUTURE_SECONDS = 7 * 24 * 60 * 60' in epg_source, 'Seven-day guide and explicit refresh')
+check('Force Refresh All Guide Metadata' in main and 'FUTURE_SECONDS = 7 * 24 * 60 * 60' in (ROOT/'b07/epg_guide.py').read_text(encoding='utf-8'), 'Seven-day guide and explicit refresh')
 check('install_named_media_addon' not in main and 'def download_and_install(value):' in main, 'Original B08.5 installer retained')
 check('patch_tuning_screen' not in prep and 'com.nordvpn.android' not in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'), 'New native skin patches and VPN launcher excluded')
+
+check('preloaded_test_sources(preset_name=preset)' in main and 'media_addon_shortcuts()' in main, 'Movies and Series shortcuts reuse the original source preset installer')
+check('"elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository")' in main and '"gaia": ("Gaia", "plugin.video.gaia", "Gaia")' in main, 'Both existing presets have direct shortcuts')

@@ -140,7 +140,50 @@ def sports_group(item):
     matches = [name for name,pattern in SPORT_GROUPS if re.search(pattern,value)]
     return matches[0] if len(matches) == 1 else "General Sports Networks"
 
+# Use the original repository preset and installer; no new installer or auto-install.
+MEDIA_SHORTCUTS = {
+    "elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository"),
+    "gaia": ("Gaia", "plugin.video.gaia", "Gaia")
+}
+
+
+def shortcut_enabled(addon_id):
+    try:
+        return bool(xbmc.getCondVisibility("System.AddonIsEnabled(" + addon_id + ")"))
+    except Exception:
+        return False
+
+
+def media_addon_shortcuts():
+    for key, (label, addon_id, preset) in MEDIA_SHORTCUTS.items():
+        if shortcut_enabled(addon_id):
+            item = xbmcgui.ListItem(label=label.upper() + " — OPEN")
+            item.setArt({"icon": "DefaultFolder.png"})
+            xbmcplugin.addDirectoryItem(HANDLE, "plugin://" + addon_id + "/", item, True)
+        else:
+            folder(label.upper() + " — OPEN / INSTALL", "media_addon_shortcut", addon=key)
+
+
+def media_addon_shortcut(key):
+    if key not in MEDIA_SHORTCUTS:
+        finish(False)
+        return
+    label, addon_id, preset = MEDIA_SHORTCUTS[key]
+    if not shortcut_enabled(addon_id):
+        preloaded_test_sources(preset_name=preset)
+    if shortcut_enabled(addon_id):
+        item = xbmcgui.ListItem(label="OPEN " + label.upper())
+        item.setArt({"icon": "DefaultFolder.png"})
+        xbmcplugin.addDirectoryItem(HANDLE, "plugin://" + addon_id + "/", item, True)
+    else:
+        folder("RETRY " + label.upper() + " REPOSITORY INSTALLER", "media_addon_shortcut", addon=key)
+        folder("AVAILABLE VIDEO ADD-ONS", "available_addons")
+    finish()
+
+
 def media_folder(name):
+    if name in ("Movies", "TV Series"):
+        media_addon_shortcuts()
     items = catalog()
     if name == "Sports":
         sports = [item for item in items if is_us_sports(item)]
@@ -2185,8 +2228,11 @@ def movie_test_addons():
         complete_source_install({"addon_id": aid, "name": name, "repository": False}, set())
 
 
-def preloaded_test_sources():
-    selected = D.select("AIRx — Preloaded Test Sources", [name for name, url in TEST_SOURCE_PRESETS])
+def preloaded_test_sources(preset_name=None):
+    if preset_name is None:
+        selected = D.select("AIRx — Preloaded Test Sources", [name for name, url in TEST_SOURCE_PRESETS])
+    else:
+        selected = next((i for i, (name, url) in enumerate(TEST_SOURCE_PRESETS) if name == preset_name), -1)
     if selected < 0 or selected >= len(TEST_SOURCE_PRESETS):
         return
     name, url = TEST_SOURCE_PRESETS[selected]
@@ -2311,6 +2357,8 @@ def dispatch(action):
         movies_tv_menu()
     elif action == "media_folder":
         media_folder(ARGS.get("name", ["Movies"])[0])
+    elif action == "media_addon_shortcut":
+        media_addon_shortcut(ARGS.get("addon", [""])[0])
     elif action == "more_video_menu":
         more_video_menu()
     elif action == "library_menu":
