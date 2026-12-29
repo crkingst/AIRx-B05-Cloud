@@ -222,7 +222,15 @@ check('guide_batch_loader()' in main and 'alias_indexes=alias_indexes' in main, 
 check('self.timeline_cache' in grid_source, 'Guide reuses timeline data during scrolling')
 check('for index in set((selected,' in main and 'guide_data=data' in main, 'Channel tune prioritizes current channel and neighbours')
 check('Force Refresh All Guide Metadata' in main and 'FUTURE_SECONDS = 7 * 24 * 60 * 60' in (ROOT/'b07/epg_guide.py').read_text(encoding='utf-8'), 'Seven-day guide and explicit refresh')
-check('install_named_media_addon' not in main and 'def download_and_install(value):' in main, 'Original B08.5 installer retained')
+# Preserve the original ZIP installer security and default calling convention,
+# while permitting the new optional target ID to be carried through.
+import ast
+main_tree=ast.parse(main)
+installer=next(node for node in main_tree.body if isinstance(node, ast.FunctionDef) and node.name=='download_and_install')
+check([arg.arg for arg in installer.args.args]==['value','target_addon_id'] and len(installer.args.defaults)==1 and isinstance(installer.args.defaults[0],ast.Constant) and installer.args.defaults[0].value is None, 'Original ZIP installer remains callable with one URL')
+installer_body=ast.get_source_segment(main,installer)
+check(all(token in installer_body for token in ('parsed.scheme != "https"', 'require_space(total, free_at_start)', 'validate_repository_zip(dest)', 'install_prepared_repository(dest', 'target_addon_id=target_addon_id')), 'ZIP installer retains HTTPS, free-space checks, manifest validation and confirmed install flow')
+check('install_named_media_addon' not in main and 'def safe_install_command(path):' in main, 'Original safe native install path retained')
 check('patch_tuning_screen' not in prep and 'com.nordvpn.android' not in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'), 'New native skin patches and VPN launcher excluded')
 
 check('preloaded_test_sources(preset_name=preset)' in main and 'media_addon_shortcuts()' in main, 'Movies and Series shortcuts reuse the original source preset installer')
