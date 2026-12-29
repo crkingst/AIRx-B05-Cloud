@@ -147,11 +147,13 @@ MEDIA_SHORTCUTS = {
 }
 
 
+def shortcut_state(addon_id):
+    from firetv_diagnostics import addon_registration
+    return addon_registration(xbmc.getCondVisibility, addon_id)
+
+
 def shortcut_enabled(addon_id):
-    try:
-        return bool(xbmc.getCondVisibility("System.AddonIsEnabled(" + addon_id + ")"))
-    except Exception:
-        return False
+    return shortcut_state(addon_id) == "enabled"
 
 
 def media_addon_shortcuts():
@@ -161,7 +163,9 @@ def media_addon_shortcuts():
             item.setArt({"icon": "DefaultFolder.png"})
             xbmcplugin.addDirectoryItem(HANDLE, "plugin://" + addon_id + "/", item, True)
         else:
-            folder(label.upper() + " — OPEN / INSTALL", "media_addon_shortcut", addon=key)
+            state = shortcut_state(addon_id)
+            suffix = {"disabled": " — INSTALLED / ENABLE", "unknown": " — CHECK INSTALLATION"}.get(state, " — OPEN / INSTALL")
+            folder(label.upper() + suffix, "media_addon_shortcut", addon=key)
 
 
 def media_addon_shortcut(key):
@@ -169,15 +173,31 @@ def media_addon_shortcut(key):
         finish(False)
         return
     label, addon_id, preset = MEDIA_SHORTCUTS[key]
-    if not shortcut_enabled(addon_id):
-        preloaded_test_sources(preset_name=preset)
+    state = shortcut_state(addon_id)
+    if state == "disabled":
+        if D.yesno("Enable " + label + "?", "Kodi reports this add-on is installed but disabled. Try enabling it through Kodi?"):
+            try:
+                set_enabled(EXEC, addon_id, True)
+            except Exception:
+                D.ok("AIRx", "Kodi could not enable this add-on. Check its dependencies and compatibility.")
+    elif state == "missing":
+        if key == "elementum":
+            if addon_id in available_ids():
+                install_named_video_addon(addon_id, label)
+            else:
+                preloaded_test_sources(preset_name=preset, target_addon_id=addon_id)
+        else:
+            preloaded_test_sources(preset_name=preset)
     if shortcut_enabled(addon_id):
         item = xbmcgui.ListItem(label="OPEN " + label.upper())
         item.setArt({"icon": "DefaultFolder.png"})
         xbmcplugin.addDirectoryItem(HANDLE, "plugin://" + addon_id + "/", item, True)
     else:
-        folder("RETRY " + label.upper() + " REPOSITORY INSTALLER", "media_addon_shortcut", addon=key)
+        state = shortcut_state(addon_id)
+        folder(label.upper() + (" — ENABLE / CHECK" if state == "disabled" else " — INSTALLATION NOT CONFIRMED"), "media_addon_shortcut", addon=key)
+        folder("INSTALLED VIDEO ADD-ONS", "manage_addons")
         folder("AVAILABLE VIDEO ADD-ONS", "available_addons")
+        folder("FIRE TV COMPATIBILITY REPORT", "firetv_compatibility")
     finish()
 
 
@@ -887,7 +907,7 @@ def validate_repository_zip(path):
         raise ValueError("Could not read a valid Kodi repository ZIP: " + str(exc)[:180])
     raise ValueError("ZIP does not contain a correctly structured Kodi repository or video add-on.")
 
-def install_prepared_repository(path, description):
+def install_prepared_repository(path, description, target_addon_id=None):
     details = validate_repository_zip(path)
     expanded = int(details.get("expanded_bytes", 0) or 0)
     large_warning = ""
@@ -906,7 +926,7 @@ def install_prepared_repository(path, description):
         return
     before = available_ids() if details["repository"] else set()
     safe_install_command(path)
-    complete_source_install(details, before)
+    complete_source_install(details, before, target_addon_id=target_addon_id)
 
 def install_github_repository(full_name, preferred_addon_id=None):
     info = inspect_repository(full_name, preferred_addon_id)
@@ -955,7 +975,7 @@ def url_keyboard():
         value = "https://" + value.lstrip("/")
     handle_source_url(value)
 
-def download_and_install(value):
+def download_and_install(value, target_addon_id=None):
     parsed = urlsplit(value)
     if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
         D.ok("AIRx", "Enter a valid HTTPS repository ZIP address.")
@@ -983,7 +1003,7 @@ def download_and_install(value):
                     out.write(chunk)
         os.replace(dest + ".tmp", dest)
         validate_repository_zip(dest)
-        install_prepared_repository(dest, "Source URL: " + value + "\nAIRx verified a Kodi repository manifest.")
+        install_prepared_repository(dest, "Source URL: " + value + "\nAIRx verified a Kodi repository manifest.", target_addon_id=target_addon_id)
     except Exception as exc:
         try:
             if os.path.exists(dest + ".tmp"):
@@ -1761,7 +1781,22 @@ def index_selected_sources(ids):
     return catalog()
 
 
-def complete_source_install(details, before):
+def install_named_video_addon(addon_id, label):
+    """Explicitly confirmed Kodi installation, never a silent or bulk install."""
+    if shortcut_enabled(addon_id):
+        return True
+    if not re.fullmatch(r"plugin\.video\.[A-Za-z0-9._-]+", addon_id):
+        return False
+    if not D.yesno("Install " + label + "?", "Kodi will install the selected add-on and resolve its dependencies from enabled repositories. Only continue if you trust the publisher. Use authorized content only."):
+        return False
+    xbmc.executebuiltin("InstallAddon(" + addon_id + ")")
+    ready = wait_for_source(addon_id, seconds=90) and shortcut_enabled(addon_id)
+    if not ready:
+        D.ok("AIRx — Installation not confirmed", "Add-on state: " + shortcut_state(addon_id) + ". Check Installed Video Add-ons and the Fire TV Compatibility Report. Kodi may still be installing; no success has been assumed.")
+    return ready
+
+
+def complete_source_install(details, before, target_addon_id=None):
     ident = details["addon_id"]
     if not wait_for_source(ident, details.get("repository", False)):
         D.ok("AIRx — Installation", "Installation not confirmed. Check Installed Repositories / Video Add-ons for dependency, compatibility or permission errors.")
@@ -1780,7 +1815,14 @@ def complete_source_install(details, before):
                 return
             try:
                 available = available_video_addons(EXEC)
-                candidates = [a for a in available if a.get("addonid") not in before and not a.get("broken")]
+                if target_addon_id:
+                    from firetv_diagnostics import select_install_candidate
+                    target = select_install_candidate(available, target_addon_id)
+                    candidates = [target] if target else []
+                    if shortcut_state(target_addon_id) in ("enabled", "disabled"):
+                        break
+                else:
+                    candidates = [a for a in available if a.get("addonid") not in before and not a.get("broken")]
                 if candidates:
                     break
             except Exception:
@@ -1790,6 +1832,17 @@ def complete_source_install(details, before):
                 return
     finally:
         progress.close()
+    if target_addon_id:
+        state = shortcut_state(target_addon_id)
+        if state == "enabled":
+            notify("Add-on installed and enabled; open it to test listings.")
+        elif state == "disabled":
+            D.ok("AIRx — Add-on disabled", "Kodi recognizes the add-on but has not enabled it. Check Installed Video Add-ons and dependencies.")
+        elif candidates:
+            install_named_video_addon(target_addon_id, str(candidates[0].get("name") or target_addon_id))
+        else:
+            D.ok("AIRx — Repository installed only", "The selected video add-on is not available or is marked incompatible. Check the Fire TV Compatibility Report. Repository installation alone is not add-on installation.")
+        return
     if not candidates:
         D.ok("AIRx — Repository installed", "No newly available video add-ons were detected. The repository may already be indexed, still refreshing, or incompatible. Choose Available Video Add-ons or browse the installed repository.")
         return
@@ -1808,7 +1861,7 @@ def complete_source_install(details, before):
         index_selected_sources(installed)
 
 
-def handle_source_url(value):
+def handle_source_url(value, target_addon_id=None):
     try:
         kind, value = classify_input(value)
         if kind == "playlist":
@@ -1832,7 +1885,7 @@ def handle_source_url(value):
                 else:
                     show_live_tv_guide([g for g in catalog() if g.get("category") == "Live TV"])
         elif kind == "zip":
-            download_and_install(value)
+            download_and_install(value, target_addon_id=target_addon_id)
         elif kind == "github":
             install_github_repository(parse_repository_url(value))
         elif kind == "website":
@@ -2252,7 +2305,7 @@ def movie_test_addons():
         complete_source_install({"addon_id": aid, "name": name, "repository": False}, set())
 
 
-def preloaded_test_sources(preset_name=None):
+def preloaded_test_sources(preset_name=None, target_addon_id=None):
     if preset_name is None:
         selected = D.select("AIRx — Preloaded Test Sources", [name for name, url in TEST_SOURCE_PRESETS])
     else:
@@ -2264,7 +2317,7 @@ def preloaded_test_sources(preset_name=None):
     if name == "Elementum Repository":
         notice += "\n\nElementum uses peer-to-peer transfers. Other peers may see your IP address, and your device may upload data. This adds only the official repository; install the add-on separately and use only content you are authorized to access."
     if D.yesno("Inspect " + name + "?", notice):
-        handle_source_url(url)
+        handle_source_url(url, target_addon_id=target_addon_id)
 
 def add_source_center():
     choices = [
@@ -2355,6 +2408,8 @@ def dispatch(action):
         add_source_center()
     elif action == "home_tools":
         home_tools()
+    elif action == "firetv_compatibility":
+        firetv_compatibility_report()
     elif action == "easy_guide":
         easy_guide()
     elif action == "resume_guide":

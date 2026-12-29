@@ -115,3 +115,25 @@ def format_report(device, addon, deps, signals):
         text.extend(label + ": " + str(count) for label, count in signals.items())
     text.append("No settings changed. No engine started/stopped. Zero indicators do not prove engine health.")
     return "\n".join(text)
+
+
+def addon_registration(condition, addon_id):
+    """Distinguish installed and enabled; unknown errors are not success."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,200}", addon_id):
+        return "unknown"
+    try:
+        installed = bool(condition("System.HasAddon(" + addon_id + ")"))
+        enabled = bool(condition("System.AddonIsEnabled(" + addon_id + ")"))
+    except Exception:
+        return "unknown"
+    if enabled:
+        return "enabled"
+    return "disabled" if installed else "missing"
+
+
+def select_install_candidate(rows, addon_id):
+    """An exact available ID can be selected even if already in the repo index."""
+    for row in rows:
+        if isinstance(row, dict) and row.get("addonid") == addon_id and not row.get("broken"):
+            return row
+    return None

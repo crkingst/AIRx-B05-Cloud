@@ -37,5 +37,24 @@ class FireTVTests(unittest.TestCase):
             self.assertIn("not a live engine check", report)
             self.assertIsNone(log_signals(p + ".missing"))
 
+class InstallStateTests(unittest.TestCase):
+    def test_registration(self):
+        from firetv_diagnostics import addon_registration
+        ident = "plugin.video.test"
+        self.assertEqual(addon_registration(lambda q: q.startswith("System.HasAddon"), ident), "disabled")
+        self.assertEqual(addon_registration(lambda q: True, ident), "enabled")
+        self.assertEqual(addon_registration(lambda q: False, ident), "missing")
+        self.assertEqual(addon_registration(lambda q: True, "bad)"), "unknown")
+        def unavailable(q):
+            raise RuntimeError("unavailable")
+        self.assertEqual(addon_registration(unavailable, ident), "unknown")
+    def test_exact_candidate_from_existing_index(self):
+        from firetv_diagnostics import select_install_candidate
+        rows = [{"addonid": "plugin.video.other"}, {"addonid": "plugin.video.test", "version": "1"}]
+        self.assertEqual(select_install_candidate(rows, "plugin.video.test"), rows[1])
+        self.assertIsNone(select_install_candidate(rows, "plugin.video.missing"))
+        self.assertIsNone(select_install_candidate([dict(rows[1], broken="incompatible")], "plugin.video.test"))
+
+
 if __name__ == "__main__":
     unittest.main()
