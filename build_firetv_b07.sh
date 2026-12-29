@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dedicated 32-bit ARMv7 Fire TV build for Toshiba 32V35U / AFTHA002.
+# Fire TV native ARM build, one ABI per runner.
 # Runs only on a disposable GitHub-hosted Linux runner; no local Windows/WSL changes.
 set -Eeuo pipefail
 KIT="$(cd -- "$(dirname -- "$0")" && pwd)"
@@ -15,8 +15,12 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 TAG=21.3-Omega
 COMMIT=a3a448d26b8d560a65655dab2cd122994dc4e146
 NDK=21.4.7075529
-NATIVE_TRIPLE=arm-linux-androideabi
-ABI=armeabi-v7a
+ABI="${AIRX_ABI:-armeabi-v7a}"
+case "$ABI" in
+  armeabi-v7a) NATIVE_TRIPLE=arm-linux-androideabi ;;
+  arm64-v8a) NATIVE_TRIPLE=aarch64-linux-android ;;
+  *) echo "Unsupported Fire TV ABI: $ABI"; exit 2 ;;
+esac
 JOBS=4
 mkdir -p "$WORK"
 for d in /usr/share/dotnet /opt/ghc /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; do
@@ -44,8 +48,8 @@ git clone --depth 1 --branch "$TAG" https://github.com/xbmc/xbmc.git "$SRC"
 [[ "$(git -C "$SRC" rev-parse HEAD)" == "$COMMIT" ]] || { echo 'Unexpected upstream revision'; exit 2; }
 python3 "$KIT/prepare_source.py" "$SRC"
 git -C "$SRC" add -N addons/plugin.video.airxelite
-git -C "$SRC" diff --binary > "$OUT/AIRx_B09_5_FINAL_FireTV_source_changes.patch"
-printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.28\nTarget ABI: %s\nTarget device: Toshiba 32V35U / AFTHA002 (Fire OS 7)\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B09_5_FINAL_FireTV_build_target.txt"
+git -C "$SRC" diff --binary > "$OUT/AIRx_B09_6_FireTV_source_changes.patch"
+printf '%s %s\nHotfix: EventServer disabled by default; version code 21.3.29\nTarget ABI: %s\nTarget: Android-based ARM Fire TV; physical-device validation required\n' "$TAG" "$COMMIT" "$ABI" > "$OUT/AIRx_B09_6_FireTV_build_target.txt"
 python3 "$KIT/tests/check_kit.py"
 (cd "$KIT/b07" && python3 -m unittest discover -v)
 bash "$KIT/fetch_example.sh"
@@ -62,17 +66,17 @@ make -C "$BUILD" apk
 mapfile -t apks < <(find "$SRC" "$BUILD" -maxdepth 1 -type f -name 'kodiapp-*.apk' -newer "$marker" -print)
 if (("${#apks[@]}" != 1)); then echo 'Expected exactly one fresh native APK.'; exit 3; fi
 APK="${apks[0]}"
-"$SDK/build-tools/33.0.1/apksigner" verify "$APK"
-"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B09_5_FINAL_FireTV_badging.txt"
-"$SDK/build-tools/33.0.1/aapt" dump xmltree "$APK" AndroidManifest.xml > "$OUT/AIRx_B09_5_FINAL_FireTV_manifest.txt"
-grep -q "package: name='com.airx.elite.b072'" "$OUT/AIRx_B09_5_FINAL_FireTV_badging.txt"
-grep -q "application-label:'AIRx Extreme Media Center'" "$OUT/AIRx_B09_5_FINAL_FireTV_badging.txt"
-grep -q "native-code: '$ABI'" "$OUT/AIRx_B09_5_FINAL_FireTV_badging.txt"
-grep -q 'android.hardware.type.television' "$OUT/AIRx_B09_5_FINAL_FireTV_manifest.txt"
-grep -q 'android.software.leanback' "$OUT/AIRx_B09_5_FINAL_FireTV_manifest.txt"
-grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B09_5_FINAL_FireTV_manifest.txt"
-python3 "$KIT/tests/verify_firetv_apk.py" "$APK"
-DEST="$OUT/AIRx_B09_5_FINAL_TOSHIBA_32V35U_FIRETV_ARMV7_TEST.apk"
+"$SDK/build-tools/33.0.1/apksigner" verify --print-certs "$APK" | tee "$OUT/signing_certificate.txt"
+"$SDK/build-tools/33.0.1/aapt" dump badging "$APK" > "$OUT/AIRx_B09_6_FireTV_badging.txt"
+"$SDK/build-tools/33.0.1/aapt" dump xmltree "$APK" AndroidManifest.xml > "$OUT/AIRx_B09_6_FireTV_manifest.txt"
+grep -q "package: name='com.airx.elite.b072'" "$OUT/AIRx_B09_6_FireTV_badging.txt"
+grep -q "application-label:'AIRx Extreme Media Center'" "$OUT/AIRx_B09_6_FireTV_badging.txt"
+grep -q "native-code: '$ABI'" "$OUT/AIRx_B09_6_FireTV_badging.txt"
+grep -q 'android.hardware.type.television' "$OUT/AIRx_B09_6_FireTV_manifest.txt"
+grep -q 'android.software.leanback' "$OUT/AIRx_B09_6_FireTV_manifest.txt"
+grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$OUT/AIRx_B09_6_FireTV_manifest.txt"
+python3 "$KIT/tests/verify_firetv_apk.py" "$APK" "$ABI"
+DEST="$OUT/AIRx_B09_6_FireTV_${ABI}_TEST.apk"
 cp "$APK" "$DEST"
 (cd "$OUT" && sha256sum "$(basename "$DEST")" > SHA256SUMS.txt)
-echo "AIRx B09.5 FINAL FIRE TV ABI AND TV-MANIFEST VERIFIED (not yet device-tested): $DEST"
+echo "AIRx B09.6 FIRE TV ABI AND TV-MANIFEST VERIFIED (not yet device-tested): $DEST"

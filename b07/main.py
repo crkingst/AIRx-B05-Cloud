@@ -2155,10 +2155,34 @@ def browse_everything():
         folder(name.upper() + " (" + str(counts[name]) + ")", "media_folder", name=name)
     finish()
 
+def firetv_compatibility_report():
+    from firetv_diagnostics import (TARGET, device_report, dependency_status,
+                                    log_signals, format_report)
+    from runtime_adapter import rpc
+    device = device_report()
+    inventory = {}
+    try:
+        result = rpc(EXEC, "Addons.GetAddons", {
+            "enabled": "all", "installed": True,
+            "properties": ["version", "enabled", "broken", "path"],
+            "limits": {"start": 0, "end": 1000}
+        })
+        inventory = {a["addonid"]: a for a in result.get("addons", [])
+                     if isinstance(a, dict) and "addonid" in a}
+    except Exception:
+        pass
+    addon = inventory.get(TARGET)
+    deps = None
+    if addon and addon.get("path"):
+        deps = dependency_status(os.path.join(xbmcvfs.translatePath(addon["path"]), "addon.xml"), inventory)
+    signals = log_signals(xbmcvfs.translatePath("special://logpath/kodi.log"))
+    D.textviewer("AIRx — Fire TV Compatibility", format_report(device, addon, deps, signals))
+    finish()
+
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Force Refresh All Guide Metadata"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data]
+               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Fire TV Compatibility Report"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, firetv_compatibility_report]
     selected = D.select("AIRx — Manage Sources", choices)
     if selected >= 0:
         actions[selected]()
