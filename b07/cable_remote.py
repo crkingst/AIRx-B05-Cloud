@@ -26,6 +26,9 @@ ERROR_KEY = "AIRx.CableErrorKey.v1"
 TUNE = "AIRx.CableTune.v2"
 DIRECTION = "AIRx.CableDirection.v2"
 CYCLE = "AIRx.CableCycle.v2"
+GUIDE_ORIGIN = "AIRx.GuideOrigin.v1"
+GUIDE_RESUME = "AIRx.GuideResume.v1"
+TUNING_LABEL = "AIRx.TuningChannel"
 TIMEOUT = 12.0
 FAIL_TTL = 300.0
 ADDON = "plugin.video.airxelite"
@@ -33,13 +36,21 @@ CHANNEL_ACTIONS = ("next", "prev", "ch_next", "ch_prev")
 FALLBACKS = {
     "next": "ChapterOrBigStepForward", "prev": "ChapterOrBigStepBack",
     "ch_next": "SkipNext", "ch_prev": "SkipPrevious",
-    "info": "Info", "back": "Back", "fullscreen": "Fullscreen"
+    "info": "Info", "back": "Back", "fullscreen": "Fullscreen", "back_key": "Fullscreen"
 }
 
 
 def window():
     import xbmcgui
     return xbmcgui.Window(10000)
+
+
+def set_tuning_label(value):
+    w = window()
+    if value:
+        w.setProperty(TUNING_LABEL, str(value)[:100])
+    else:
+        w.clearProperty(TUNING_LABEL)
 
 
 def last_path():
@@ -69,7 +80,7 @@ def remember(key):
 
 def clear_session():
     w = window()
-    for prop in (PROP, CURRENT, LOCK, FAILED, ERROR_KEY, TUNE, DIRECTION, CYCLE):
+    for prop in (PROP, CURRENT, LOCK, FAILED, ERROR_KEY, TUNE, DIRECTION, CYCLE, GUIDE_ORIGIN, TUNING_LABEL):
         w.clearProperty(prop)
 
 
@@ -95,7 +106,7 @@ def _populate_playlist(playlist, rows):
         playlist.add(row["path"], item)
 
 
-def start_cable(lineup, key):
+def start_cable(lineup, key, guide_origin=None):
     if not lineup:
         return
     pos = next((i for i, row in enumerate(lineup) if row["key"] == key), 0)
@@ -104,6 +115,9 @@ def start_cable(lineup, key):
              "paths": row.get("paths", [row["path"]]), "programmes": row.get("programmes", [])}
             for row in lineup]
     w = window()
+    w.clearProperty(GUIDE_RESUME)
+    if guide_origin:
+        w.setProperty(GUIDE_ORIGIN, json.dumps(guide_origin, ensure_ascii=False))
     w.setProperty(PROP, json.dumps(rows, ensure_ascii=False))
     w.setProperty(CURRENT, rows[pos]["key"])
     w.setProperty(DIRECTION, "1")
@@ -231,6 +245,7 @@ def _try_next(rows, pos, include_current=True, player=None):
         w.setProperty(FAILED, json.dumps(failed))
         w.clearProperty(ERROR_KEY)
         remember(row["key"])
+        set_tuning_label(row["title"])
         try:
             (player or xbmc.Player()).play(path)
             banner(rows, target)
@@ -267,6 +282,7 @@ def mark_playback_started(player=None):
     tune["phase"] = "playing"
     tune["started"] = time.monotonic()
     window().setProperty(TUNE, json.dumps(tune))
+    set_tuning_label("")
     window().setProperty(CYCLE, "[]")
     _status(tune["key"], "Played", tune["path"])
 
@@ -305,11 +321,37 @@ def playback_stopped():
     if tune.get("phase") == "playing" and time.monotonic() - tune.get("started", 0) > 1:
         clear_session()
 
+def take_guide_resume():
+    w = window()
+    value = _prop(GUIDE_RESUME, {})
+    w.clearProperty(GUIDE_RESUME)
+    return value if isinstance(value, dict) else {}
+
+
+def return_to_guide(player, key):
+    """Capture the original view before clearing tuner state; reopen only once."""
+    import xbmc
+    w = window()
+    origin = _prop(GUIDE_ORIGIN, {})
+    if not isinstance(origin, dict) or not origin.get("keys"):
+        return False
+    origin["selected_key"] = key
+    remember(key)
+    clear_session()
+    w.setProperty(GUIDE_RESUME, json.dumps(origin, ensure_ascii=False))
+    try:
+        player.stop()
+    except Exception:
+        pass
+    xbmc.executebuiltin("RunPlugin(plugin://" + ADDON + "/?action=resume_guide)")
+    return True
+
+
 def run(action):
     import xbmc
     w = window()
     try:
-        if float(w.getProperty(LOCK) or "0") > time.monotonic():
+        if action in CHANNEL_ACTIONS and float(w.getProperty(LOCK) or "0") > time.monotonic():
             return
     except ValueError:
         pass
@@ -322,6 +364,10 @@ def run(action):
         return
 
     rows, pos = active
+    if action == "back_key":
+        action = "back"
+    if action in ("guide", "back") and return_to_guide(xbmc.Player(), rows[pos]["key"]):
+        return
     if action == "guide":
         remember(rows[pos]["key"])
         clear_session()

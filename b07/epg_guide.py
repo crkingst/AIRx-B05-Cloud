@@ -1,4 +1,6 @@
 """Small, bounded XMLTV reader for AIRx's source-aware Live TV guide."""
+from bisect import bisect_left
+from functools import lru_cache
 import gzip
 import io
 import re
@@ -9,9 +11,11 @@ from datetime import datetime, timedelta, timezone
 from internet_discovery import DiscoveryError, read_url, validate_url
 
 MAX_EPG_BYTES = 32 * 1024 * 1024
-MAX_PROGRAMMES = 30000
+MAX_PROGRAMMES = 100000
+MAX_PROGRAMMES_PER_CHANNEL = 1000
 PAST_SECONDS = 3 * 60 * 60
-FUTURE_SECONDS = 48 * 60 * 60
+FUTURE_SECONDS = 7 * 24 * 60 * 60
+MAX_GUIDE_AGE = 48 * 60 * 60
 
 
 def normalized(value):
@@ -99,9 +103,14 @@ def parse_xmltv(raw, now=None):
                 stop = parse_xmltv_time(element.attrib.get("stop"))
                 title = _child_text(element, "title")
                 if channel and title and start is not None and stop is not None and start < stop and stop >= lower and start <= upper:
-                    programmes.setdefault(channel, []).append({
+                    entries = programmes.setdefault(channel, [])
+                    if len(entries) >= MAX_PROGRAMMES_PER_CHANNEL:
+                        element.clear()
+                        continue
+                    entries.append({
                         "start": start, "stop": stop, "title": title[:180],
                         "subtitle": _child_text(element, "sub-title")[:180],
+                        "episode": _child_text(element, "episode-num")[:80],
                         "desc": _child_text(element, "desc")[:360],
                     })
                     count += 1
@@ -155,55 +164,99 @@ def format_clock(timestamp):
     return datetime.fromtimestamp(int(timestamp)).astimezone().strftime("%I:%M %p").lstrip("0")
 
 
-def combined_channel_programmes(guides, sources, title, now=None):
-    """Prefer source-specific listings, then exact channel ID in any active guide.
-    Cross-source names are accepted only if their match is unambiguous.
-    """
+def channel_alias(value):
+    """Normalize punctuation and quality tags, retaining country/region/callsign."""
+    key = re.sub(r"[^\w]+", " ", normalized(value))
+    return re.sub(r"\b(?:fhd|uhd|hd|sd|4k|1080p|720p)\b$", "", key).strip()
+
+
+def guide_batch_loader():
+    """Share repeated XMLTV requests within one refresh, with a small memory bound."""
+    @lru_cache(maxsize=2)
+    def fetch(url):
+        try:
+            return load_xmltv(url), ""
+        except Exception as exc:
+            return None, str(exc)[:100] or "Guide unavailable"
+    return fetch
+
+
+def combined_channel_programmes(guides, sources, title, now=None, alias_indexes=None):
+    """Merge exact IDs first; allow unambiguous names without stripping regions."""
     now = time.time() if now is None else now
-    active = {key: guide for key,guide in guides.items()
-              if isinstance(guide,dict) and 0 <= now-guide.get("loaded_at",0) <= 48*3600}
+    active = {key: guide for key, guide in guides.items()
+              if isinstance(guide, dict) and 0 <= now-guide.get("loaded_at",0) <= MAX_GUIDE_AGE}
+    ids = {normalized(source.get("tvg_id")) for source in sources}
+    ids.discard("")
+    names = {normalized(title)} | {normalized(source.get("tvg_name")) for source in sources}
+    names.discard("")
+    primary = []
+    exact = []
     for source in sources:
         guide = active.get(source.get("provider"))
         if guide:
-            rows = channel_programmes(guide, source.get("tvg_id",""),source.get("tvg_name",""),title)
+            rows = channel_programmes(guide, source.get("tvg_id",""), source.get("tvg_name",""), title)
             if rows:
-                ident = normalized(source.get("tvg_id"))
-                extra = [g.get("programmes", {}).get(ident, []) for g in active.values()] if ident else []
-                return merge_schedule([rows]+extra)
-    for source in sources:
-        ident = normalized(source.get("tvg_id"))
-        if ident:
-            matches = [g.get("programmes",{}).get(ident) for g in active.values()]
-            matches = [r for r in matches if r]
-            if matches:
-                return merge_schedule(matches)
-    names = {normalized(title)} | {normalized(s.get("tvg_name")) for s in sources}
-    names.discard("")
+                primary.append(rows)
+    for guide in active.values():
+        for ident in ids:
+            rows = guide.get("programmes",{}).get(ident)
+            if rows:
+                exact.append(rows)
+    if primary or exact:
+        return merge_schedule(primary + exact)
     matches = {}
     for guide in active.values():
         for name in names:
             ident = guide.get("name_index",{}).get(name)
             if ident and guide.get("programmes",{}).get(ident):
                 matches.setdefault(ident,[]).append(guide["programmes"][ident])
-    if len(matches)==1:
+    if len(matches) == 1:
         return merge_schedule(next(iter(matches.values())))
-    return []
+    if matches:
+        return []
+    aliases = {channel_alias(name) for name in names} - {""}
+    for key, guide in active.items():
+        index = alias_indexes.get(key) if alias_indexes is not None else None
+        if index is None:
+            index = {}
+            for name, ident in guide.get("name_index", {}).items():
+                alias = channel_alias(name)
+                if alias:
+                    index.setdefault(alias, set()).add(ident)
+            if alias_indexes is not None:
+                alias_indexes[key] = index
+        for alias in aliases:
+            for ident in index.get(alias, ()):
+                if not ident:
+                    return []
+                rows = guide.get("programmes", {}).get(ident)
+                if rows:
+                    matches.setdefault(ident, []).append(rows)
+    return merge_schedule(next(iter(matches.values()))) if len(matches) == 1 else []
 
 
 def merge_schedule(lists):
-    """Fill missing time intervals without duplicating or overriding priority listings."""
+    """Fill gaps in source priority order using adjacent non-overlapping intervals."""
+    starts = []
     result = []
-    seen = set()
+    used_lists = set()
     for rows in lists:
+        if id(rows) in used_lists:
+            continue
+        used_lists.add(id(rows))
         for p in rows:
-            key = (p.get("start"), p.get("stop"), normalized(p.get("title")))
-            if key in seen:
+            if not isinstance(p, dict) or not isinstance(p.get("start"), (int, float)) or not isinstance(p.get("stop"), (int, float)) or not p["start"] < p["stop"] or not normalized(p.get("title")):
                 continue
-            if any(p["start"] < other["stop"] and p["stop"] > other["start"] for other in result):
+            start, stop = p["start"], p["stop"]
+            index = bisect_left(starts, start)
+            if index and result[index-1]["stop"] > start:
                 continue
-            result.append(p)
-            seen.add(key)
-    return sorted(result, key=lambda p:p["start"])
+            if index < len(result) and result[index]["start"] < stop:
+                continue
+            starts.insert(index, start)
+            result.insert(index, p)
+    return result
 
 def combine_epgs(guides):
     channels, names, schedules = {}, {}, {}

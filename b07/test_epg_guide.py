@@ -2,7 +2,7 @@ import gzip
 import unittest
 from datetime import datetime, timezone
 
-from epg_guide import parse_xmltv, parse_xmltv_time, channel_programmes, now_next
+from epg_guide import parse_xmltv, parse_xmltv_time, channel_programmes, now_next, combined_channel_programmes, FUTURE_SECONDS
 from internet_discovery import DiscoveryError, playlist_epg_url
 
 
@@ -50,6 +50,22 @@ class XmltvGuideTests(unittest.TestCase):
         xml = b'<tv><channel id="a"><display-name>Channel A</display-name></channel><programme start="20261223190000 +0000" stop="20261223210000 +0000" channel="a"><title>Show</title></programme></tv>'
         epg = parse_xmltv(gzip.compress(xml), now=now)
         self.assertEqual(epg["programme_count"], 1)
+
+    def test_seven_day_horizon(self):
+        now = int(datetime(2026, 12, 23, 20, 0, tzinfo=timezone.utc).timestamp())
+        xml = b'<tv><programme start="20261229190000 +0000" stop="20261229200000 +0000" channel="a"><title>Day Six</title><episode-num>1.2.</episode-num></programme><programme start="20270101000000 +0000" stop="20270101010000 +0000" channel="a"><title>Outside</title></programme></tv>'
+        epg = parse_xmltv(xml, now=now)
+        self.assertEqual(FUTURE_SECONDS, 7*86400)
+        self.assertEqual([p["title"] for p in epg["programmes"]["a"]], ["Day Six"])
+        self.assertEqual(epg["programmes"]["a"][0]["episode"], "1.2.")
+
+    def test_quality_alias_keeps_region_and_rejects_ambiguity(self):
+        rows = [{"start":100,"stop":200,"title":"A"}]
+        guide = {"loaded_at":100,"name_index":{"news east":"a","news west":"b"},"programmes":{"a":rows,"b":rows}}
+        self.assertEqual(combined_channel_programmes({"x":guide}, [], "News East HD", now=100), rows)
+        self.assertEqual(combined_channel_programmes({"x":guide}, [], "News HD", now=100), [])
+        guide["name_index"]["news east hd"] = "b"
+        self.assertEqual(combined_channel_programmes({"x":guide}, [], "News East 4K", now=100), [])
 
     def test_bad_xmltv_is_reported(self):
         with self.assertRaises(DiscoveryError):

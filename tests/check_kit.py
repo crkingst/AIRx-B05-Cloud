@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.18' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.26' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.18' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.26' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -186,7 +186,7 @@ check('useDetails=True' in main and 'Full programme schedule' in main, 'time-ali
 
 check('patch_cable_keymaps(src)' in prep and 'cable_remote.py' in prep,'fullscreen remote bindings and cable scripts are bundled')
 check('SMART SEARCH' in main and 'discover_internet_sources()' in main,'smart search includes internet source discovery')
-check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key)' in main,'favorite-channel cable playback is wired')
+check('WATCH FAVORITES — CABLE MODE' in main and 'start_cable(lineup, key, guide_origin=guide_origin)' in main,'favorite-channel cable playback is wired')
 
 
 check('world_source_hunter.py' in prep and 'scan_github_sources' in main,'broad GitHub source hunter is packaged and wired')
@@ -210,9 +210,17 @@ check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_gu
 
 cable_mode=(ROOT/'b07/cable_mode.py').read_text(encoding='utf-8')
 check('def guide_lineup(items)' in cable_mode and 'guide_lineup(sorted_channels(channel_items))' in main,'temporary channel-surf lineup can be built from any visible guide view')
-check(main.count('cable_watch(key, channel_items=items)') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
-check('def cable_watch(key="", preferred=None, channel_items=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')
+check(main.count('cable_watch(key, channel_items=items, guide_origin=') == 2,'both traditional guide and fallback list start Cable Mode for every selected channel')
+check('def cable_watch(key="", preferred=None, channel_items=None, guide_origin=None, guide_data=None)' in main,'guide channel selection preserves its own lineup for remote channel up/down')
 
 grid_source=(ROOT/'b07/cable_grid.py').read_text(encoding='utf-8')
 check('def refresh_rows(self)' in grid_source and 'self.removeControls' not in grid_source,'TV guide scroll updates persistent controls without removing the full screen')
 check('self.refresh_rows()' in grid_source and 'setColorDiffuse' in grid_source,'TV guide selection highlight updates in place while scrolling')
+
+check('def resume_guide()' in main and 'def return_to_guide(' in remote, 'Back returns to the original guide view')
+check('guide_batch_loader()' in main and 'alias_indexes=alias_indexes' in main, 'Guide refresh reuses requests and indexes aliases')
+check('self.timeline_cache' in grid_source, 'Guide reuses timeline data during scrolling')
+check('for index in set((selected,' in main and 'guide_data=data' in main, 'Channel tune prioritizes current channel and neighbours')
+check('Force Refresh All Guide Metadata' in main and 'FUTURE_SECONDS = 7 * 24 * 60 * 60' in epg_source, 'Seven-day guide and explicit refresh')
+check('install_named_media_addon' not in main and 'def download_and_install(value):' in main, 'Original B08.5 installer retained')
+check('patch_tuning_screen' not in prep and 'com.nordvpn.android' not in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'), 'New native skin patches and VPN launcher excluded')

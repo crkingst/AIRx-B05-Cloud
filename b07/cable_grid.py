@@ -5,6 +5,7 @@ from datetime import datetime
 STEP = 1800
 SLOTS = 4
 ROWS = 6
+GUIDE_DAYS = 7
 
 
 def timeline_cells(programmes, start, end):
@@ -28,7 +29,7 @@ def selected_cell(cells, at):
     return next((i for i, c in enumerate(cells) if c[0] <= at < c[1]), -1)
 
 
-def show_grid(items, title, metadata, schedules, health, favorites, white):
+def show_grid(items, title, metadata, schedules, health, favorites, white, selected_key=""):
     """Display a remote-controlled guide using persistent controls to avoid scroll flicker."""
     import xbmcgui
     from smartlibrary import group_id
@@ -36,7 +37,7 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
 
     class Guide(xbmcgui.WindowDialog):
         def __init__(self):
-            self.row = 0
+            self.row = next((i for i, item in enumerate(items) if group_id(item) == selected_key), 0)
             self.slot = 0
             self.start = int(time.time() // STEP) * STEP
             self.initial = self.start
@@ -45,6 +46,8 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
             self.row_views = []
             self.time_labels = []
             self.page = 0
+            self.timeline_key = None
+            self.timeline_cache = {}
             self.scale_x = self.getWidth() / 1280.0
             self.scale_y = self.getHeight() / 720.0
             self.render()
@@ -123,11 +126,15 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
             self.page = (self.row // ROWS) * ROWS
             at = self.start + self.slot * STEP
             end = self.start + SLOTS * STEP
+            window = (self.page, self.start)
+            if window != self.timeline_key:
+                self.timeline_key = window
+                self.timeline_cache.clear()
 
             for slot, time_label in enumerate(self.time_labels):
                 time_label.setLabel(
                     datetime.fromtimestamp(self.start + slot * STEP)
-                    .strftime("%I:%M %p").lstrip("0"))
+                    .strftime("%a %I:%M %p").lstrip("0"))
 
             for slot, view in enumerate(self.row_views):
                 index = self.page + slot
@@ -153,7 +160,10 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                 view["background"].setColorDiffuse(
                     "FF1B4564" if active else "FF102A40")
                 view["number"].setLabel("%03d" % (index + 1))
-                view["logo"].setImage(meta.get("logo") or white)
+                logo = meta.get("logo") or white
+                if view.get("logo_path") != logo:
+                    view["logo"].setImage(logo)
+                    view["logo_path"] = logo
                 name = ("★ " if key in favorites else "") + meta["name"]
                 view["name"].setLabel(name)
 
@@ -167,7 +177,9 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                 }[state]
                 view["state"].setLabel(state, textColor=state_color)
 
-                cells = timeline_cells(schedules(item), self.start, end)
+                if key not in self.timeline_cache:
+                    self.timeline_cache[key] = timeline_cells(schedules(item), self.start, end)
+                cells = self.timeline_cache[key]
                 chosen = selected_cell(cells, at) if active else -1
 
                 while len(view["cells"]) < len(cells):
@@ -224,7 +236,7 @@ def show_grid(items, title, metadata, schedules, health, favorites, white):
                     self.start = max(self.initial, self.start - STEP * SLOTS)
                     self.slot = SLOTS - 1 if self.start > self.initial else 0
                 elif self.slot >= SLOTS:
-                    self.start = min(self.initial + 24 * 3600, self.start + STEP * SLOTS)
+                    self.start = min(self.initial + GUIDE_DAYS * 24 * 3600 - STEP * SLOTS, self.start + STEP * SLOTS)
                     self.slot = 0
             else:
                 return
