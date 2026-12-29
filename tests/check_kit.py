@@ -245,3 +245,4 @@ check('apply_default_once(xbmcaddon.Addon, profile)' in (ROOT/'b07/service.py').
 check('addon_settings.py' in prep and 'assets/addons/plugin.video.airxelite/addon_settings.py' in (ROOT/'tests/verify_firetv_apk.py').read_text(encoding='utf-8'),'Elementum quiet-settings module is bundled and required in the Fire TV APK')
 
 check('due_addon_ids(ids, data, now)' in main and 'index_selected_sources([addon_id])' in main, 'Confirmed add-on installs refresh without waiting for the feed refresh timer')
+check('def due_addon_ids(' in runtime and 'retry_interval=15*60' in runtime, 'Automatic add-on refresh helper is packaged and tested')

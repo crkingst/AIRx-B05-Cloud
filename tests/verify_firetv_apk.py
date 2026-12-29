@@ -54,6 +54,7 @@ with zipfile.ZipFile(apk) as archive:
     hero_texture = "special://xbmc/addons/skin.estuary/resources/airx_extreme_hero.jpg"
     if "AIRx EXTREME MEDIA CENTER" not in home_xml or hero_texture not in home_xml or hero_asset not in names:
         raise SystemExit("AIRx Extreme home overlay or APK-retained hero artwork missing")
+    import xml.etree.ElementTree as ET
     home = ET.fromstring(home_xml)
     buttons = home.findall(".//control[@type='button']")
     expected_labels = {"MOVIES", "TV SERIES", "LIVE TV & GUIDE", "SPORTS",
@@ -66,7 +67,6 @@ with zipfile.ZipFile(apk) as archive:
         raise SystemExit("B10.0 main-menu remote focus map is incomplete")
     if archive.read(hero_asset)[:2] != bytes((255, 216)):
         raise SystemExit("AIRx hero artwork is not a valid JPEG")
-    import xml.etree.ElementTree as ET
     manifest = ET.fromstring(archive.read("assets/addons/plugin.video.airxelite/addon.xml"))
     if manifest.attrib.get("name") != "AIRx Extreme Media Center":
         raise SystemExit("Wrong AIRx product name")

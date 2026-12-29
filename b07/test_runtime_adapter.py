@@ -1,7 +1,7 @@
 import json
 import unittest
 from runtime_adapter import (providers, repositories, available_video_addons, media_sources, set_enabled,
-                             listing, index_provider, ADDON_ID)
+                             listing, index_provider, ADDON_ID, due_addon_ids)
 
 def row(provider, kind="file", path="item", label="Example"):
     return {"file": "plugin://" + provider + "/" + path,
@@ -89,3 +89,22 @@ class RuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomaticRefreshPolicyTests(unittest.TestCase):
+    def test_new_addon_is_due_even_if_feed_refresh_was_recent(self):
+        now = 200000
+        data = {"_last_auto_attempt": now - 1,
+                "_addon_checked": {"old": now - 10}}
+        self.assertEqual(due_addon_ids(["old", "new"], data, now), ["new"])
+
+    def test_successful_addons_wait_one_day_and_failed_attempts_retry(self):
+        now = 200000
+        data = {"_addon_checked": {"old": now - 86400, "recent": now - 100},
+                "_addon_attempted": {"failed": now - 100, "retry": now - 901}}
+        self.assertEqual(due_addon_ids(["old", "recent", "failed", "retry"], data, now),
+                         ["old", "retry"])
+
+    def test_invalid_timestamps_do_not_block_new_install(self):
+        self.assertEqual(due_addon_ids(["new"], {"_addon_checked": {"new": "bad"}}, 200000),
+                         ["new"])

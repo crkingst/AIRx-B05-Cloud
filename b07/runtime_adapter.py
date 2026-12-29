@@ -137,3 +137,26 @@ def index_provider(execute, provider, cancelled=lambda: False):
                 if len(indexed) >= MAX_INDEX_ITEMS:
                     break
     return indexed
+
+
+def due_addon_ids(ids, data, now, interval=24*3600, retry_interval=15*60):
+    """Return enabled add-ons due for refresh, independent of feed refresh cadence."""
+    checked = data.get("_addon_checked", {})
+    attempted = data.get("_addon_attempted", {})
+
+    def stamp(values, ident):
+        try:
+            return float(values.get(ident, 0) or 0)
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            return 0.0
+
+    due = []
+    for ident in ids:
+        last_success = stamp(checked, ident)
+        last_attempt = stamp(attempted, ident)
+        if last_success and now - last_success < interval:
+            continue
+        if last_attempt and now - last_attempt < retry_interval:
+            continue
+        due.append(ident)
+    return due
