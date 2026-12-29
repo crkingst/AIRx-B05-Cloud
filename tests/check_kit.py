@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.27' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.28' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.27' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.28' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -227,3 +227,8 @@ check('patch_tuning_screen' not in prep and 'com.nordvpn.android' not in (ROOT/'
 
 check('preloaded_test_sources(preset_name=preset)' in main and 'media_addon_shortcuts()' in main, 'Movies and Series shortcuts reuse the original source preset installer')
 check('"elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository")' in main and '"gaia": ("Gaia", "plugin.video.gaia", "Gaia")' in main, 'Both existing presets have direct shortcuts')
+
+quiet_settings=(ROOT/'b07/addon_settings.py').read_text(encoding='utf-8')
+check(all(k in quiet_settings for k in ('do_not_disturb','enable_overlay_status','disable_bg_progress','disable_bg_progress_playback')),'Elementum notices, playback overlay and both background progress dialogs are disabled by default')
+check('apply_default_once(xbmcaddon.Addon, profile)' in (ROOT/'b07/service.py').read_text(encoding='utf-8') and 'addon_settings.py' in prep,'Elementum quiet defaults are retried after install and applied automatically by the AIRx service')
+check('addon_settings.py' in prep and 'assets/addons/plugin.video.airxelite/addon_settings.py' in (ROOT/'tests/verify_firetv_apk.py').read_text(encoding='utf-8'),'Elementum quiet-settings module is bundled and required in the Fire TV APK')
