@@ -16,10 +16,10 @@ with tempfile.TemporaryDirectory() as td:
     patch_version(p); first=p.read_text(); patch_version(p)
     check(first==p.read_text(),'identity patch is repeatable')
     check('APP_PACKAGE com.airx.elite.b072' in first,'isolated application ID')
-    check('VERSION_CODE 21.3.28' in first,'hotfix version code increments for Android update')
+    check('VERSION_CODE 21.3.29' in first,'hotfix version code increments for Android update')
     check('APP_NAME Kodi' in first,'native engine name preserved to avoid internal path mismatches')
     check('ADDON_API 21.3.0' in first and 'ADDON_REPOS repository.xbmc.org' in first,'upstream API and repository identity preserved for dependencies')
-    check('VERSION_CODE 21.3.28' in first,'Android hotfix version code is incremented')
+    check('VERSION_CODE 21.3.29' in first,'Android hotfix version code is incremented')
 with tempfile.TemporaryDirectory() as td:
     settings_dir=Path(td)/'system'/'settings'; settings_dir.mkdir(parents=True)
     settings_file=settings_dir/'settings.xml'
@@ -153,8 +153,8 @@ check("actions = [preloaded_test_sources, movie_test_addons, simple_source" in m
 
 preset_match = re.search(r"TEST_SOURCE_PRESETS = \((.*?)\n\)", main, re.S)
 preset_entries = re.findall(r'^\s*\("([^"]+)",\s*"([^"]+)"\),', preset_match.group(1), re.M) if preset_match else []
-check(len(preset_entries)==16 and preset_entries[-1][0]=="Elementum Repository" and
-      preset_entries[:15]==[
+check(len(preset_entries)==15 and preset_entries[-1][0]=="Elementum Repository" and
+      preset_entries[:14]==[
         ("The Crew","https://team-crew.github.io/"),
         ("JewRepo","https://jewbmx.github.io/"),
         ("Umbrella","https://umbrellaplug.github.io/"),
@@ -167,10 +167,9 @@ check(len(preset_entries)==16 and preset_entries[-1][0]=="Elementum Repository" 
         ("Unhinged Themes","https://unhingedthemes.github.io"),
         ("Torus","https://fanatic75.github.io/Torus/"),
         ("Prism","https://goldenfreddy0703.github.io/repository.prism"),
-        ("Gaia","https://repo.gaiakodi.com/"),
         ("Red Wizard","https://repo.redwizard.xyz"),
         ("Free-TV M3U (US filter)","https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8")
-      ], "exact original 15 source presets are preserved with Elementum as number 16")
+      ], "remaining original presets are preserved with Gaia removed")
 check("MAX_ZIP" not in main and "180 * 1024 * 1024" not in main and
       "require_space" in main and "stage_zip_for_install" in main,
       "ZIP imports have no fixed expanded-size ceiling and stage external storage")
@@ -203,7 +202,7 @@ check('AIRx Extreme Media Center' in prep and 'name="AIRx Extreme Media Center"'
 check('channel_metadata(item)' in main and 'read_playback_status()' in main,'Smart TV Guide renders channel metadata and observed status from local cache')
 check('allow_scopes=True' in main and 'SMART TV GUIDE' in main,'Smart Guide supports Favorites, US, local, sports and all channels')
 check('TIMEOUT = 12.0' in remote and 'poll_playback' in service and 'next_stream' in remote,'bounded startup timeout and alternate playback recovery included')
-check(all(u in main for u in ('https://fanatic75.github.io/Torus/','https://goldenfreddy0703.github.io/repository.prism','https://repo.gaiakodi.com/','https://repo.redwizard.xyz')),'four new user-selected source presets included')
+check(all(u in main for u in ('https://fanatic75.github.io/Torus/','https://goldenfreddy0703.github.io/repository.prism','https://repo.redwizard.xyz')),'three remaining user-selected source presets included')
 check(all(b.find('texturefocus') is not None and b.find('texturenofocus') is not None for b in buttons),'futuristic home buttons have explicit focus and inactive treatments')
 
 check('cable_grid.py' in prep and 'show_grid(items' in main and 'show_live_tv_guide_list' in main,'traditional cable grid bundled with local guide fallback')
@@ -226,7 +225,7 @@ check('install_named_media_addon' not in main and 'def download_and_install(valu
 check('patch_tuning_screen' not in prep and 'com.nordvpn.android' not in (ROOT/'overlay/Home.xml').read_text(encoding='utf-8'), 'New native skin patches and VPN launcher excluded')
 
 check('preloaded_test_sources(preset_name=preset)' in main and 'media_addon_shortcuts()' in main, 'Movies and Series shortcuts reuse the original source preset installer')
-check('"elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository")' in main and '"gaia": ("Gaia", "plugin.video.gaia", "Gaia")' in main, 'Both existing presets have direct shortcuts')
+check('"elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository")' in main and 'plugin.video.gaia' not in main and 'repo.gaiakodi.com' not in main, 'Elementum shortcut retained; Gaia preset and shortcut removed')
 
 quiet_settings=(ROOT/'b07/addon_settings.py').read_text(encoding='utf-8')
 check(all(k in quiet_settings for k in ('do_not_disturb','enable_overlay_status','disable_bg_progress','disable_bg_progress_playback')),'Elementum notices, playback overlay and both background progress dialogs are disabled by default')

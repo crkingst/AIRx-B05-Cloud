@@ -34,6 +34,7 @@ from cable_mode import favorite_lineup, guide_lineup, is_live_channel, channel_m
 from cable_remote import start_cable, clear_session, last_channel, read_playback_status, take_guide_resume, set_tuning_label
 from world_source_hunter import scan_github_sources, filter_us_rows, playlist_counts, is_us_channel, is_us_sports
 from live_tv_filters import sorted_channels, filter_choices, filter_channels, local_channels
+from firetv_diagnostics import device_report, addon_report, format_report
 from zip_safety import (available_bytes, inspect_members, require_space,
                         LARGE_ARCHIVE_WARNING_BYTES)
 
@@ -143,7 +144,6 @@ def sports_group(item):
 # Use the original repository preset and installer; no new installer or auto-install.
 MEDIA_SHORTCUTS = {
     "elementum": ("Elementum", "plugin.video.elementum", "Elementum Repository"),
-    "gaia": ("Gaia", "plugin.video.gaia", "Gaia")
 }
 
 
@@ -2155,10 +2155,31 @@ def browse_everything():
         folder(name.upper() + " (" + str(counts[name]) + ")", "media_folder", name=name)
     finish()
 
+def firetv_diagnostics():
+    device = device_report()
+    try:
+        entries = addons(EXEC)
+    except Exception:
+        entries = []
+    choices = ["Device information only"] + [str(a.get("name") or a.get("addonid")) for a in entries]
+    selected = D.select("AIRx — Fire TV compatibility", choices)
+    if selected < 0:
+        return
+    report = None
+    if selected:
+        entry = entries[selected - 1]
+        try:
+            obj = xbmcaddon.Addon(entry["addonid"])
+            path = xbmcvfs.translatePath(obj.getAddonInfo("path"))
+            report = addon_report(entry, path, EXEC)
+        except Exception:
+            report = {"name": choices[selected], "status": "Add-on metadata unavailable"}
+    D.textviewer("AIRx — compatibility report", format_report(device, report))
+
 def advanced_sources():
     choices = ["Saved playlists & their guides", "Repositories & video add-ons",
-               "Refresh saved sources now", "Force Refresh All Guide Metadata"]
-    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data]
+               "Refresh saved sources now", "Force Refresh All Guide Metadata", "Fire TV compatibility diagnostics"]
+    actions = [manage_internet_sources, addons_menu, refresh, refresh_guide_data, firetv_diagnostics]
     selected = D.select("AIRx — Manage Sources", choices)
     if selected >= 0:
         actions[selected]()
@@ -2182,7 +2203,7 @@ def simple_source():
 
 
 TEST_SOURCE_PRESETS = (
-    # The same 15 original presets from the previous personal test build.
+    # Original presets, minus Gaia as requested.
     ("The Crew", "https://team-crew.github.io/"),
     ("JewRepo", "https://jewbmx.github.io/"),
     ("Umbrella", "https://umbrellaplug.github.io/"),
@@ -2195,7 +2216,6 @@ TEST_SOURCE_PRESETS = (
     ("Unhinged Themes", "https://unhingedthemes.github.io"),
     ("Torus", "https://fanatic75.github.io/Torus/"),
     ("Prism", "https://goldenfreddy0703.github.io/repository.prism"),
-    ("Gaia", "https://repo.gaiakodi.com/"),
     ("Red Wizard", "https://repo.redwizard.xyz"),
     ("Free-TV M3U (US filter)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"),
     # Official ElementumOrg repository ZIP; repository only, not auto-installed.
